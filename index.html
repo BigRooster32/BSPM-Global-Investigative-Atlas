@@ -136,9 +136,9 @@ function initGlobe(){
   viewer=new Cesium.Viewer('globe',{animation:false,timeline:false,baseLayerPicker:false,baseLayer:false,geocoder:false,homeButton:true,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:true,selectionIndicator:true,terrainProvider:new Cesium.EllipsoidTerrainProvider(),sceneMode:Cesium.SceneMode.SCENE3D,requestRenderMode:false,shouldAnimate:false,contextOptions:{webgl:{alpha:false,antialias:true,preserveDrawingBuffer:false}}});
   viewer.imageryLayers.removeAll();
   // Street tiles remain beneath satellite imagery as a geographic fallback.
-  const streetLayer=viewer.imageryLayers.addImageryProvider(mapProvider('street'));streetLayer.alpha=1;streetLayer.show=true;
-  const satelliteLayer=viewer.imageryLayers.addImageryProvider(mapProvider('satellite'));satelliteLayer.alpha=1;satelliteLayer.show=true;
-  try{viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({url:'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',credit:'Esri reference labels'}))}catch(e){console.warn('Reference labels unavailable',e)}
+  const streetLayer=viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('street'),'OpenStreetMap street tiles'));streetLayer.alpha=1;streetLayer.show=true;
+  const satelliteLayer=viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('satellite'),'Esri satellite imagery'));satelliteLayer.alpha=1;satelliteLayer.show=true;
+  try{viewer.imageryLayers.addImageryProvider(trackImageryProvider(new Cesium.UrlTemplateImageryProvider({url:'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',credit:'Esri reference labels'}),'Esri reference labels'))}catch(e){console.warn('Reference labels unavailable',e)}
   viewer.scene.globe.show=true;viewer.scene.skyAtmosphere.show=true;viewer.scene.backgroundColor=Cesium.Color.fromCssColorString('#071321');viewer.scene.globe.enableLighting=true;
   viewer.scene.globe.showGroundAtmosphere=true;
   viewer.scene.globe.baseColor=Cesium.Color.fromCssColorString('#172b3a');
