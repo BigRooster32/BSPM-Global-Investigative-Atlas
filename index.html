@@ -255,7 +255,15 @@ return {ok:response.ok&&validJson,cors:false,http:response.status,ms:Math.round(
 }catch(e){return {ok:false,cors:e.name!=='AbortError',http:0,ms:Math.round(performance.now()-started),checked,at,dataTime:'',message:e.name==='AbortError'?'Timed out after 12 seconds':'Browser could not read endpoint (CORS, network, or policy restriction)'}}
 finally{clearTimeout(timer)}
 }
-async function runReliabilityChecks(){const button=$('runReliability');button.disabled=true;button.textContent='Checking…';$('reliabilitySummary').textContent='Checking public endpoints in parallel. This may take several seconds…';const results=await Promise.all(reliabilitySources.map(async s=>[s.id,await checkReliabilitySource(s)]));results.forEach(([id,r])=>{reliabilityResults[id]=r});renderReliability();button.disabled=false;button.textContent='↻ Check all sources';try{localStorage.setItem('bspm_feed_reliability',JSON.stringify(reliabilityResults))}catch(e){}}
+async function runReliabilityChecks(){
+const button=$('runReliability');button.disabled=true;button.textContent='Checking…';$('reliabilitySummary').textContent='Checking public endpoints in parallel. This may take several seconds…';
+try{
+const results=await Promise.all(reliabilitySources.map(async source=>{try{return [source.id,await checkReliabilitySource(source)]}catch(error){return [source.id,{ok:false,cors:false,http:0,ms:0,checked:new Date().toLocaleString(),at:Date.now(),dataTime:'',message:'Check could not be completed: '+String(error?.message||error)}]}}));
+results.forEach(([id,result])=>{reliabilityResults[id]=result});renderReliability();
+try{localStorage.setItem('bspm_feed_reliability',JSON.stringify(reliabilityResults))}catch(error){console.warn('Could not save source check history',error)}
+}catch(error){$('reliabilitySummary').textContent='Source checks could not be completed: '+String(error?.message||error);console.error(error)}
+finally{button.disabled=false;button.textContent='↻ Check all sources'}
+}
 $('runReliability').onclick=runReliabilityChecks;
 try{const saved=JSON.parse(localStorage.getItem('bspm_feed_reliability')||'{}');if(saved&&typeof saved==='object')reliabilityResults=saved}catch(e){}
 renderReliability();
