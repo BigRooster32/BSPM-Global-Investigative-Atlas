@@ -241,10 +241,18 @@ renderLayerReliability();
 }
 async function checkReliabilitySource(s){
 const started=performance.now(),checked=new Date().toLocaleString(),at=Date.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
-try{const response=await fetch(s.url,{method:'GET',mode:'cors',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});const ms=Math.round(performance.now()-started);let dataTime='',message=response.ok?'HTTP response received':'Provider returned HTTP '+response.status;
-if(response.ok){const body=await response.text();if(!body)message='HTTP response received; empty body';else{try{const d=JSON.parse(body);dataTime=s.extract(d)||'';message='HTTP '+response.status+' · '+body.length.toLocaleString()+' bytes received'}catch(e){message='HTTP '+response.status+' · response received but JSON parsing failed'}}}
-return {ok:response.ok,cors:false,http:response.status,ms,checked,at,dataTime,message};
-}catch(e){const ms=Math.round(performance.now()-started);return {ok:false,cors:e.name!=='AbortError',http:0,ms,checked,at,dataTime:'',message:e.name==='AbortError'?'Timed out after 12 seconds':'Browser could not read endpoint (CORS, network, or policy restriction)'}}
+try{
+const response=await fetch(s.url,{method:'GET',mode:'cors',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+let dataTime='',message='Provider returned HTTP '+response.status,validJson=false,bytes=0;
+if(response.ok){
+const body=await response.text();bytes=new TextEncoder().encode(body).length;
+const type=(response.headers.get('content-type')||'').toLowerCase();
+if(!body.trim())message='HTTP '+response.status+' · empty response body';
+else if(type.includes('text/html')||/^\\s*<!doctype html|^\\s*<html/i.test(body))message='HTTP '+response.status+' · endpoint returned HTML, not JSON';
+else try{const d=JSON.parse(body);validJson=!!d&&typeof d==='object';if(validJson){dataTime=s.extract(d)||'';message='HTTP '+response.status+' · valid JSON · '+bytes.toLocaleString()+' bytes'}else message='HTTP '+response.status+' · JSON root was not an object'}catch(e){message='HTTP '+response.status+' · invalid JSON response'}
+}
+return {ok:response.ok&&validJson,cors:false,http:response.status,ms:Math.round(performance.now()-started),checked,at,dataTime,message};
+}catch(e){return {ok:false,cors:e.name!=='AbortError',http:0,ms:Math.round(performance.now()-started),checked,at,dataTime:'',message:e.name==='AbortError'?'Timed out after 12 seconds':'Browser could not read endpoint (CORS, network, or policy restriction)'}}
 finally{clearTimeout(timer)}
 }
 async function runReliabilityChecks(){const button=$('runReliability');button.disabled=true;button.textContent='Checking…';$('reliabilitySummary').textContent='Checking public endpoints in parallel. This may take several seconds…';const results=await Promise.all(reliabilitySources.map(async s=>[s.id,await checkReliabilitySource(s)]));results.forEach(([id,r])=>{reliabilityResults[id]=r});renderReliability();button.disabled=false;button.textContent='↻ Check all sources';try{localStorage.setItem('bspm_feed_reliability',JSON.stringify(reliabilityResults))}catch(e){}}
