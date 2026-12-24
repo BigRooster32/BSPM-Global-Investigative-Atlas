@@ -84,7 +84,19 @@
 <div class="panel"><h2>Important distinctions</h2><ul class="muted" style="padding-left:18px;margin:0"><li>Live observations are not the same as forecasts or modeled estimates.</li><li>Historical indicators may be years behind even when the endpoint is healthy.</li><li>News discovery is reporting, not verification.</li><li>Static reference datasets may not expose a provider update timestamp.</li><li>Checks are browser-side, on demand, and are not continuous monitoring or an uptime guarantee.</li></ul></div></div></section>
 <div class="notice danger" style="margin-top:16px">This is an independent research and situational-awareness tool, not an emergency service. Confirm urgent information with local authorities and original source agencies. Public feeds can be delayed, unavailable, incomplete, or revised.</div></main></div><footer>BLACK SHEEP PATRIOT MEDIA · STURDY WE UP · Public-source research preview · Not for emergency dispatch or private-person surveillance</footer>
 <script>window.CESIUM_BASE_URL="https://cesium.com/downloads/cesiumjs/releases/1.127/Build/Cesium/";</script>
-<script src="https://cesium.com/downloads/cesiumjs/releases/1.127/Build/Cesium/Cesium.js"></script>
+<script>
+window.__atlasLoadCesiumFallback=function(){
+ if(window.Cesium||window.__atlasCesiumFallbackStarted)return;
+ window.__atlasCesiumFallbackStarted=true;
+ window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.127.0/Build/Cesium/';
+ const fallback=document.createElement('script');
+ fallback.src='https://cdn.jsdelivr.net/npm/cesium@1.127.0/Build/Cesium/Cesium.js';
+ fallback.onload=()=>{window.__atlasCesiumReady=true;window.dispatchEvent(new Event('atlas-cesium-ready'));};
+ fallback.onerror=()=>{const b=document.getElementById('globeBoot');if(b){b.textContent='Earth engine could not load from either CDN. Check browser network/content blockers.';b.style.background='#5a171c';}};
+ document.head.appendChild(fallback);
+};
+</script>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.127/Build/Cesium/Cesium.js" onerror="window.__atlasLoadCesiumFallback()"></script>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let viewer, selected={lat:38.98,lon:-74.82}, quakes=[], alerts=[], globalHazards=[], activeAtlasLayers=new Set(['hazards']), atlasRenderVersion=0, atlasLayerCache={}, watches=JSON.parse(localStorage.getItem('bspm_watches')||'[]'), evidence=JSON.parse(localStorage.getItem('bspm_evidence')||'[]');
@@ -106,15 +118,15 @@ class WinkelTripelProjection{
 function initGlobe(){
  const host=$('globe');
  host.innerHTML='<div id="globeBoot" style="position:absolute;z-index:4;top:12px;left:12px;padding:8px 11px;border:1px solid #52657b;border-radius:8px;background:#09111ddd;color:#fff;font:12px system-ui">Initializing 3D Earth…</div>';
- if(!window.Cesium){$('globeBoot').textContent='3D engine failed to load. Check network or content blockers.';$('lastUpdated').textContent='Cesium unavailable';return}
+ if(!window.Cesium){$('globeBoot').textContent='Loading backup Earth engine…';$('lastUpdated').textContent='Waiting for 3D engine';let attempts=0;const waitForCesium=()=>{if(window.Cesium){initGlobe();return}if(++attempts<24){setTimeout(waitForCesium,500);return}$('globeBoot').textContent='3D engine unavailable. Both CDN attempts failed or were blocked.';$('globeBoot').style.background='#5a171c';$('lastUpdated').textContent='Cesium unavailable'};waitForCesium();return}
  try{
   viewer=new Cesium.Viewer('globe',{animation:false,timeline:false,baseLayerPicker:false,baseLayer:false,geocoder:false,homeButton:true,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:true,selectionIndicator:true,terrainProvider:new Cesium.EllipsoidTerrainProvider(),sceneMode:Cesium.SceneMode.SCENE3D,requestRenderMode:false,shouldAnimate:false,contextOptions:{webgl:{alpha:false,antialias:true,preserveDrawingBuffer:false}}});
   viewer.imageryLayers.removeAll();
   // Street tiles remain beneath satellite imagery as a geographic fallback.
-  viewer.imageryLayers.addImageryProvider(mapProvider('street'));
-  viewer.imageryLayers.addImageryProvider(mapProvider('satellite'));
+  const streetLayer=viewer.imageryLayers.addImageryProvider(mapProvider('street'));streetLayer.alpha=1;streetLayer.show=true;
+  const satelliteLayer=viewer.imageryLayers.addImageryProvider(mapProvider('satellite'));satelliteLayer.alpha=1;satelliteLayer.show=true;
   try{viewer.imageryLayers.addImageryProvider(new Cesium.UrlTemplateImageryProvider({url:'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',credit:'Esri reference labels'}))}catch(e){console.warn('Reference labels unavailable',e)}
-  viewer.scene.globe.enableLighting=true;
+  viewer.scene.globe.show=true;viewer.scene.skyAtmosphere.show=true;viewer.scene.backgroundColor=Cesium.Color.fromCssColorString('#071321');viewer.scene.globe.enableLighting=true;
   viewer.scene.globe.showGroundAtmosphere=true;
   viewer.scene.globe.baseColor=Cesium.Color.fromCssColorString('#172b3a');
   viewer.scene.globe.maximumScreenSpaceError=2;
