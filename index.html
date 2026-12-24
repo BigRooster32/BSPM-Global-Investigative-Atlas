@@ -208,7 +208,7 @@ function runAtlasLaunchAudit(){
  const controls=['globe','runAtlasSelfTest','runAtlasLaunchAudit','layerReliability','feedHealthList','geoTimeline','caseNetworkGraph','srcList','finTimelineList','publicQueueList','usaAwardResults','usaGrantResults','corpList','correlationResults','evLedger','countryProfileResult','reliabilitySummary'];
  controls.forEach(id=>{const el=$(id);check('Interface',id,!!el,el?'Required interface element found':'Element missing')});
  const core=['initGlobe','renderActiveAtlasLayers','activateAtlasLayer','runReliabilityChecks','loadQuakes','loadAlerts','loadGlobalHazards','loadSpace','buildCountryProfile','runGlobalCorrelation','renderInvestigationCases','renderCaseNetworkGraph','renderSourceNetwork','renderFinancialTimeline','renderPublicRecordQueue','renderEvidenceAssessment'];
- core.forEach(name=>{let ok=false;try{ok=typeof window[name]==='function'||typeof eval(name)==='function'}catch(e){}check('Core logic',name,ok,ok?'Function available':'Function unavailable')});
+ core.forEach(name=>{const ok=typeof window[name]==='function';check('Core logic',name,ok,ok?'Global function available':'Function unavailable on window')});
  let storageOK=false,storageDetail='Unavailable';
  try{const key='__bspm_launch_audit_probe__';localStorage.setItem(key,'ok');storageOK=localStorage.getItem(key)==='ok';localStorage.removeItem(key);storageDetail='Temporary write/read/remove succeeded'}catch(e){storageDetail=e.message}
  check('Browser capability','Local storage read/write',storageOK,storageDetail);
@@ -216,7 +216,7 @@ function runAtlasLaunchAudit(){
  check('Browser capability','IndexedDB API',indexedDBOK,indexedDBOK?'Available':'Unavailable');
  let sourceCount=0;try{sourceCount=Array.isArray(reliabilitySources)?reliabilitySources.length:0}catch(e){}
  check('Data architecture','Registered reliability sources',sourceCount>=8,sourceCount+' sources registered (target: at least 8)');
- check('Data architecture','Local event archive',indexedDBOK,'BSPM_Global_Event_Archive · browser-local storage only');
+ let archiveReady=false,archiveDetail='Database has not finished opening';try{archiveReady=!!geoArchiveReady&&!!geoArchiveDB&&!geoArchiveDB.closed&&geoArchiveDB.objectStoreNames.contains('events');archiveDetail=archiveReady?'Database open; events store available':(geoArchiveDB?'Database handle exists but is not ready':'Archive database not open')}catch(e){archiveDetail=e.message}check('Data architecture','Local event archive database',archiveReady,archiveDetail+' · browser-local storage only');
  const faults=(window.__bspmAtlasFaults||[]).slice(-12),tiles=(window.__bspmImageryErrors||[]).slice(-12);
  check('Runtime','Captured JavaScript/Cesium errors',faults.length===0,faults.length+' recent runtime errors captured');
  check('Globe','Imagery tile errors',tiles.length===0,tiles.length+' imagery provider errors captured');
