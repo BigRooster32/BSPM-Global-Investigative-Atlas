@@ -1,0 +1,39 @@
+name: Deploy Atlas to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare site
+        run: |
+          mkdir -p _site
+          if [ -f index.html ]; then cp index.html _site/; fi
+          if [ -f BSPM_Global_Investigative_Atlas_Stage13_Ocean_Intelligence.zip ]; then
+            unzip -oq BSPM_Global_Investigative_Atlas_Stage13_Ocean_Intelligence.zip -d _unpacked
+            cp -a _unpacked/BSPM_Global_Investigative_Atlas_2026/. _site/
+          fi
+          test -f _site/index.html
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
