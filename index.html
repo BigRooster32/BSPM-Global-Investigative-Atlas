@@ -221,22 +221,29 @@ const reliabilitySources=[
 ];
 let reliabilityResults={};
 function reliabilityDate(v){if(!v)return 'Not supplied by provider';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString()+' ('+String(v)+')'}
+function reliabilityStatus(r){
+if(!r)return {label:'Not checked',cls:''};
+const age=Date.now()-Number(r.at);
+if(!Number.isFinite(age)||age<0||age>30*60*1000)return {label:'Stale check',cls:'health-warn'};
+if(r.ok)return {label:'Reachable',cls:'health-ok'};
+return {label:r.cors?'Browser-limited':'Could not verify',cls:r.cors?'health-warn':'health-bad'};
+}
 function renderLayerReliability(){
 const mapping={hazards:['usgs','gdacs','nws'],weather:['openmeteo','nws'],military:['worldbank'],earthhealth:['worldbank'],economy:['worldbank'],crime:['worldbank'],ocean:['marine'],space:['swpc'],investigations:['gdelt'],evidence:[]};
 const active=[...activeAtlasLayers];
 if(!active.length){$('layerReliability').textContent='No layers selected. Source status will appear here when an intelligence layer is activated.';return}
 const names={usgs:'USGS',gdacs:'GDACS',nws:'NWS',openmeteo:'Open-Meteo',worldbank:'World Bank',marine:'Marine',swpc:'NOAA SWPC',gdelt:'GDELT'};
 const rows=active.map(layer=>{
-const ids=mapping[layer]||[],parts=ids.map(id=>{const r=reliabilityResults[id];const source=reliabilitySources.find(x=>x.id===id);const state=!r?'Not checked':r.ok?'Reachable':r.cors?'Browser-limited':'Could not verify';const cls=!r?'':r.ok?'health-ok':r.cors?'health-warn':'health-bad';return '<span class="health-pill '+cls+'">'+esc(names[id]||id)+': '+esc(state)+'</span>'+(r&&r.dataTime?'<span class="feed-details">provider time '+esc(reliabilityDate(r.dataTime))+'</span>':'')+(source?'<a href="'+esc(source.url)+'" target="_blank" rel="noopener">source ↗</a>':'')}).join(' ');
+const ids=mapping[layer]||[],parts=ids.map(id=>{const r=reliabilityResults[id];const source=reliabilitySources.find(x=>x.id===id);const status=reliabilityStatus(r);return '<span class="health-pill '+status.cls+'">'+esc(names[id]||id)+': '+esc(status.label)+'</span>'+(r&&r.dataTime?'<span class="feed-details">provider time '+esc(reliabilityDate(r.dataTime))+'</span>':'')+(source?'<a href="'+esc(source.url)+'" target="_blank" rel="noopener">source ↗</a>':'')}).join(' ');
 return '<div style="margin:5px 0"><b>'+esc(atlasLayerInfo[layer]?.title||layer)+'</b><div class="feed-meta">'+(parts||'<span class="health-pill">Local workspace · no external feed check</span>')+'</div></div>';
 }).join('');
 $('layerReliability').innerHTML='<b>Source status for active overlays</b>'+rows+'<div class="feed-details">Reachable means a browser-readable response at the last manual check, not proof of completeness or accuracy. Provider timestamps are shown only when supplied. Not checked is not a failure.</div>';
 }
 function renderReliability(){
-const rows=reliabilitySources.map(s=>{const r=reliabilityResults[s.id];const state=!r?'Not checked':r.ok?'Reachable':r.cors?'Browser-limited':'Could not verify';const cls=!r?'':r.ok?'health-ok':r.cors?'health-warn':'health-bad';return '<div class="item feed-health-card"><div><b>'+esc(s.name)+'</b><div class="feed-meta"><span class="health-pill '+cls+'">'+esc(state)+'</span>'+(r?'<span class="muted">'+r.ms+' ms</span>':'')+'</div><div class="feed-details">'+esc(s.kind)+' · '+esc(s.period)+'</div><div class="feed-details">Expected cadence: '+esc(s.cadence)+'</div></div><div><div class="feed-details"><b>Browser check:</b> '+(r?esc(r.checked):'Not run')+'</div><div class="feed-details"><b>HTTP:</b> '+(r&&r.http?esc(r.http):'Not available')+' · <b>Provider data time:</b> '+(r?esc(reliabilityDate(r.dataTime)):'Not checked')+'</div><div class="feed-details"><b>Result:</b> '+(r?esc(r.message):'Waiting for first check')+'</div><div><a href="'+esc(s.url)+'" target="_blank" rel="noopener">Open original endpoint ↗</a></div></div></div>'}).join('');
-$('feedHealthList').innerHTML=rows;const vals=Object.values(reliabilityResults),ok=vals.filter(x=>x.ok).length,failed=vals.filter(x=>!x.ok).length;
-$('reliabilityTotal').textContent=reliabilitySources.length;$('reliabilityOk').textContent=ok;$('reliabilityFailed').textContent=failed;$('reliabilityChecked').textContent=vals.length?new Date(Math.max(...vals.map(x=>x.at))).toLocaleTimeString():'—';
-$('reliabilitySummary').textContent=vals.length===0?'No checks have been run yet.':ok+' of '+reliabilitySources.length+' endpoints returned readable HTTP responses. '+failed+' could not be verified. Browser restrictions may explain some failures; inspect each result and its source.';
+const rows=reliabilitySources.map(s=>{const r=reliabilityResults[s.id],status=reliabilityStatus(r);return '<div class="item feed-health-card"><div><b>'+esc(s.name)+'</b><div class="feed-meta"><span class="health-pill '+status.cls+'">'+esc(status.label)+'</span>'+(r?'<span class="muted">'+r.ms+' ms</span>':'')+'</div><div class="feed-details">'+esc(s.kind)+' · '+esc(s.period)+'</div><div class="feed-details">Expected cadence: '+esc(s.cadence)+'</div></div><div><div class="feed-details"><b>Browser check:</b> '+(r?esc(r.checked):'Not run')+'</div><div class="feed-details"><b>HTTP:</b> '+(r&&r.http?esc(r.http):'Not available')+' · <b>Provider data time:</b> '+(r?esc(reliabilityDate(r.dataTime)):'Not checked')+'</div><div class="feed-details"><b>Result:</b> '+(r?esc(r.message):'Waiting for first check')+'</div><div><a href="'+esc(s.url)+'" target="_blank" rel="noopener">Open original endpoint ↗</a></div></div></div>'}).join('');
+$('feedHealthList').innerHTML=rows;const vals=Object.values(reliabilityResults),fresh=vals.filter(x=>reliabilityStatus(x).label==='Reachable').length,stale=vals.filter(x=>reliabilityStatus(x).label==='Stale check').length,failed=vals.filter(x=>x&&!x.ok&&reliabilityStatus(x).label!=='Stale check').length;
+$('reliabilityTotal').textContent=reliabilitySources.length;$('reliabilityOk').textContent=fresh;$('reliabilityFailed').textContent=failed+stale;$('reliabilityChecked').textContent=vals.length?new Date(Math.max(...vals.map(x=>Number(x.at)||0))).toLocaleTimeString():'—';
+$('reliabilitySummary').textContent=vals.length===0?'No checks have been run yet.':fresh+' fresh reachable · '+stale+' stale checks · '+failed+' could not be verified. Checks older than 30 minutes are marked stale and should be rerun before relying on them.';
 renderLayerReliability();
 }
 async function checkReliabilitySource(s){
