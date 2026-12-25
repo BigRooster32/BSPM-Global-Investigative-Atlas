@@ -108,6 +108,7 @@ const atlasLayerInfo={hazards:{title:'Hazards'},weather:{title:'Weather'},milita
 function page(name){document.querySelectorAll('main section').forEach(x=>x.classList.add('hidden'));$('page-'+name).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===name));$('pageTitle').textContent=document.querySelector('[data-page="'+name+'"]').textContent.trim().replace(/^[◉⚠☁≈⌕＄▤✦]s*/, '');if(name==='money')renderFinancialTimeline();if(name==='evidence')renderEvidence();if(name==='signals')renderWatches();if(name==='crime')loadCrimeIndicator().catch(e=>{$('crimeIndicator').textContent='World Bank data unavailable: '+e.message});if(name==='military')loadMilitaryIndicator().catch(e=>{$('militaryIndicator').textContent='World Bank data unavailable: '+e.message});if(name==='earthhealth')loadEarthIndicators().catch(e=>{$('earthCo2').textContent='World Bank data unavailable: '+e.message})}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{const n=b.dataset.page;const m={money:'economy',military:'military',earthhealth:'earthhealth',weather:'weather',ocean:'ocean',space:'space',crime:'crime',hazards:'hazards',investigations:'investigations',evidence:'evidence'};if(m[n])activateAtlasLayer(m[n]);page(n)});
 window.__bspmImageryErrors=window.__bspmImageryErrors||[];
+window.__bspmTileTelemetry=window.__bspmTileTelemetry||{samples:0,pending:null,lastPending:null,lastChangeAt:null,settledAt:null,renderFrames:0,lastRenderAt:null};
 function trackImageryProvider(provider,label){
  const event=provider?.errorEvent;
  if(event?.addEventListener)event.addEventListener(error=>{
@@ -135,6 +136,17 @@ function initGlobe(){
  try{
   viewer=new Cesium.Viewer('globe',{animation:false,timeline:false,baseLayerPicker:false,baseLayer:false,geocoder:false,homeButton:true,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:true,selectionIndicator:true,terrainProvider:new Cesium.EllipsoidTerrainProvider(),sceneMode:Cesium.SceneMode.SCENE3D,requestRenderMode:false,shouldAnimate:false,contextOptions:{webgl:{alpha:false,antialias:true,preserveDrawingBuffer:false}}});
   viewer.imageryLayers.removeAll();
+  const tileTelemetry=window.__bspmTileTelemetry;
+  viewer.scene.globe.tileLoadProgressEvent.addEventListener(pending=>{
+   const now=new Date().toISOString();
+   tileTelemetry.samples++;
+   if(tileTelemetry.pending!==pending){tileTelemetry.lastPending=tileTelemetry.pending;tileTelemetry.pending=pending;tileTelemetry.lastChangeAt=now;}
+   if(pending===0)tileTelemetry.settledAt=now;
+  });
+  viewer.scene.postRender.addEventListener(()=>{
+   tileTelemetry.renderFrames++;
+   tileTelemetry.lastRenderAt=new Date().toISOString();
+  });
   // Street tiles remain beneath satellite imagery as a geographic fallback.
   const streetLayer=viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('street'),'OpenStreetMap street tiles'));streetLayer.alpha=1;streetLayer.show=true;
   const satelliteLayer=viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('satellite'),'Esri satellite imagery'));satelliteLayer.alpha=1;satelliteLayer.show=true;
@@ -191,9 +203,14 @@ function runAtlasSelfTest(){
  add('Canvas dimensions',!!canvas&&canvas.width>0&&canvas.height>0,canvas?canvas.width+' × '+canvas.height:'No Cesium canvas found');
  const tileErrors=(window.__bspmImageryErrors||[]).slice(-20);
  add('Imagery tile requests',tileErrors.length===0,tileErrors.length+' tile/provider error event(s) captured since load');
+ const tileTelemetry=window.__bspmTileTelemetry||{};
+ const globeTilesLoaded=viewer?.scene?.globe?.tilesLoaded===true;
+ const queueObserved=Number(tileTelemetry.samples||0)>0;
+ add('Globe tile queue telemetry',queueObserved,'Progress samples: '+(tileTelemetry.samples||0)+' · pending: '+(tileTelemetry.pending===null?'not observed':tileTelemetry.pending)+' · globe tilesLoaded: '+globeTilesLoaded);
+ add('Cesium render frames',Number(tileTelemetry.renderFrames||0)>0,'Frames observed: '+(tileTelemetry.renderFrames||0)+' · last render: '+(tileTelemetry.lastRenderAt||'not observed'));
  const faults=(window.__bspmAtlasFaults||[]).slice(-12);
  add('Captured browser errors',faults.length===0,faults.length+' error/rejection event(s) captured since load');
- const report={generatedAt:new Date().toISOString(),page:location.href,checks,viewer:{sceneMode:viewer?.scene?.mode??null,canvasWidth:canvas?.width??null,canvasHeight:canvas?.height??null,cameraHeight:viewer?.camera?.positionCartographic?.height??null,imageryLayers:layers},capturedErrors:faults,imageryErrors:tileErrors,limitations:['WebGL availability does not prove successful imagery tile delivery.','A reachable tile endpoint does not prove that all map imagery rendered.','This report is generated locally in this browser.']};
+ const report={generatedAt:new Date().toISOString(),page:location.href,checks,viewer:{sceneMode:viewer?.scene?.mode??null,canvasWidth:canvas?.width??null,canvasHeight:canvas?.height??null,cameraHeight:viewer?.camera?.positionCartographic?.height??null,globeTilesLoaded:globeTilesLoaded,tileTelemetry:{samples:tileTelemetry.samples||0,pending:tileTelemetry.pending??null,lastPending:tileTelemetry.lastPending??null,lastChangeAt:tileTelemetry.lastChangeAt??null,settledAt:tileTelemetry.settledAt??null,renderFrames:tileTelemetry.renderFrames||0,lastRenderAt:tileTelemetry.lastRenderAt??null},imageryLayers:layers},capturedErrors:faults,imageryErrors:tileErrors,limitations:['WebGL availability and render frames do not prove visible Earth pixels.','A zero tile queue can occur before imagery requests begin; inspect sample count and timestamps.','A reachable tile endpoint does not prove that all map imagery rendered.','This report is generated locally in this browser.']};
  const passed=checks.filter(x=>x.status==='PASS').length,review=checks.length-passed;
  $('atlasSelfTestSummary').textContent=passed+'/'+checks.length+' checks passed · '+review+' need review · '+faults.length+' browser error(s) captured. Copy or share the report if the globe remains black.';
  $('atlasSelfTestOutput').value=JSON.stringify(report,null,2);
