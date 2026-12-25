@@ -285,6 +285,11 @@ async function runAtlasSelfTest(){
  const globeTilesLoaded=viewer?.scene?.globe?.tilesLoaded===true;
  const queueObserved=Number(tileTelemetry.samples||0)>0;
  add('Globe tile queue telemetry',queueObserved,'Progress samples: '+(tileTelemetry.samples||0)+' · pending: '+(tileTelemetry.pending===null?'not observed':tileTelemetry.pending)+' · globe tilesLoaded: '+globeTilesLoaded);
+ const nowMs=Date.now(),renderAgeMs=tileTelemetry.lastRenderAt?nowMs-Date.parse(tileTelemetry.lastRenderAt):null,queueAgeMs=tileTelemetry.lastChangeAt?nowMs-Date.parse(tileTelemetry.lastChangeAt):null;
+ const renderFresh=Number.isFinite(renderAgeMs)&&renderAgeMs>=0&&renderAgeMs<10000;
+ const queueStalled=Number(tileTelemetry.pending)>0&&Number.isFinite(queueAgeMs)&&queueAgeMs>30000;
+ add('Globe render heartbeat',renderFresh,renderAgeMs===null?'No render timestamp observed':'Last frame '+Math.round(renderAgeMs/1000)+'s ago · '+(renderFresh?'recent':'stale'));
+ add('Globe tile queue stall',!queueStalled,queueAgeMs===null?'No queue-change timestamp observed':(tileTelemetry.pending||0)+' pending · last queue change '+Math.round(queueAgeMs/1000)+'s ago · '+(queueStalled?'possible stalled requests':'no prolonged pending queue detected'));
  add('Globe imagery readiness',queueObserved&&globeTilesLoaded&&Number(tileTelemetry.pending||0)===0,'Queue observed: '+queueObserved+' · tilesLoaded: '+globeTilesLoaded+' · pending: '+(tileTelemetry.pending===null?'not observed':tileTelemetry.pending)+' · this is Cesium readiness state, not proof of visible Earth pixels');
  add('Cesium render frames',Number(tileTelemetry.renderFrames||0)>0,'Frames observed: '+(tileTelemetry.renderFrames||0)+' · last render: '+(tileTelemetry.lastRenderAt||'not observed'));
  const faults=(window.__bspmAtlasFaults||[]).slice(-12);
