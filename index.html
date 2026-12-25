@@ -79,7 +79,7 @@
 <section id="page-reliability" class="hidden">
 <div class="notice"><b>Source transparency comes first.</b> These checks test whether this browser can reach selected public endpoints right now. A successful HTTP response does not prove completeness or accuracy; a browser CORS/network failure does not prove the provider is down.</div>
 <div class="metricrow reliability-metrics"><div class="metric"><b id="reliabilityTotal">10</b><small>Sources monitored</small></div><div class="metric"><b id="reliabilityOk">—</b><small>Browser checks passed</small></div><div class="metric"><b id="reliabilityFailed">—</b><small>Could not verify</small></div><div class="metric"><b id="reliabilityChecked">—</b><small>Last check</small></div></div>
-<div class="panel"><div class="row" style="justify-content:space-between"><div><h2>Public feed reliability monitor</h2><p class="muted">Run checks on demand. Provider data time is kept separate from the time this browser checked connectivity.</p></div><button id="runReliability">↻ Check all sources</button></div><div id="reliabilitySummary" class="notice">No checks have been run in this browser session yet.</div><div id="feedHealthList" class="feedlist" aria-live="polite"><div class="item">Ready to check public endpoints.</div></div></div>
+<div class="panel"><div class="row" style="justify-content:space-between"><div><h2>Public feed reliability monitor</h2><p class="muted">Run checks on demand. Provider data time is kept separate from the time this browser checked connectivity.</p></div><button id="runReliability">↻ Check all sources</button></div><div id="reliabilitySummary" class="notice">No checks have been run in this browser session yet.</div><div class="row" style="justify-content:space-between;align-items:center"><div id="reliabilityHistorySummary" class="feed-details">No local check history yet.</div><button id="exportReliabilityHistory" type="button">Export check history JSON</button></div><div id="feedHealthList" class="feedlist" aria-live="polite"><div class="item">Ready to check public endpoints.</div></div></div>
 <div class="grid" style="margin-top:14px"><div class="panel"><h2>How to read the statuses</h2><div class="source"><span><b class="good">Reachable</b> · HTTP response received</span><span class="muted">Endpoint responded</span></div><div class="source"><span><b class="gold">Browser-limited</b> · CORS/network blocked</span><span class="muted">Not a provider outage verdict</span></div><div class="source"><span><b style="color:var(--red)">HTTP error / timeout</b></span><span class="muted">Needs a second check</span></div><div class="source"><span><b>Data timestamp</b></span><span class="muted">Only shown when exposed by feed</span></div></div>
 <div class="panel"><h2>Important distinctions</h2><ul class="muted" style="padding-left:18px;margin:0"><li>Live observations are not the same as forecasts or modeled estimates.</li><li>Historical indicators may be years behind even when the endpoint is healthy.</li><li>News discovery is reporting, not verification.</li><li>Static reference datasets may not expose a provider update timestamp.</li><li>Checks are browser-side, on demand, and are not continuous monitoring or an uptime guarantee.</li></ul></div></div></section>
 <div class="notice danger" style="margin-top:16px">This is an independent research and situational-awareness tool, not an emergency service. Confirm urgent information with local authorities and original source agencies. Public feeds can be delayed, unavailable, incomplete, or revised.</div></main></div><footer>BLACK SHEEP PATRIOT MEDIA · STURDY WE UP · Public-source research preview · Not for emergency dispatch or private-person surveillance</footer>
@@ -475,12 +475,34 @@ return {ok:response.ok&&validJson,cors:false,http:response.status,ms:Math.round(
 }catch(e){return {ok:false,cors:e.name!=='AbortError',http:0,ms:Math.round(performance.now()-started),checked,at,dataTime:'',message:e.name==='AbortError'?'Timed out after 12 seconds':'Browser could not read endpoint (CORS, network, or policy restriction)'}}
 finally{clearTimeout(timer)}
 }
+const BSPM_RELIABILITY_HISTORY_KEY='bspm_reliability_check_history_v1';
+function loadReliabilityHistory(){
+ try{const data=JSON.parse(localStorage.getItem(BSPM_RELIABILITY_HISTORY_KEY)||'[]');return Array.isArray(data)?data.slice(0,20):[]}catch(e){return []}
+}
+function renderReliabilityHistory(history=loadReliabilityHistory()){
+ const el=$('reliabilityHistorySummary');if(!el)return;
+ if(!history.length){el.textContent='No local check history yet.';return}
+ const latest=history[0],ok=(latest.results||[]).filter(x=>x.ok).length,total=(latest.results||[]).length;
+ el.textContent='Local history: '+history.length+' check cycle(s) retained · latest '+ok+'/'+total+' endpoints returned valid JSON · '+new Date(latest.checkedAt).toLocaleString()+'. Browser-local only.';
+}
+$('exportReliabilityHistory').onclick=()=>{
+ const history=loadReliabilityHistory();
+ const payload={exportedAt:new Date().toISOString(),scope:'Browser-local public endpoint reachability checks; not a certification of provider accuracy or completeness.',history};
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='bspm-source-reliability-history.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+renderReliabilityHistory();
 async function runReliabilityChecksCore(){
 const button=$('runReliability');button.disabled=true;button.textContent='Checking…';$('reliabilitySummary').textContent='Checking public endpoints in parallel. This may take several seconds…';
 try{
 const results=await Promise.all(reliabilitySources.map(async source=>{try{return [source.id,await checkReliabilitySource(source)]}catch(error){return [source.id,{ok:false,cors:false,http:0,ms:0,checked:new Date().toLocaleString(),at:Date.now(),dataTime:'',message:'Check could not be completed: '+String(error?.message||error)}]}}));
 results.forEach(([id,result])=>{reliabilityResults[id]=result});renderReliability();
 try{localStorage.setItem('bspm_feed_reliability',JSON.stringify(reliabilityResults))}catch(error){console.warn('Could not save source check history',error)}
+const reliabilityHistory=loadReliabilityHistory();
+reliabilityHistory.unshift({checkedAt:new Date().toISOString(),results:results.map(([id,result])=>({sourceId:id,...result}))});
+const retainedReliabilityHistory=reliabilityHistory.slice(0,20);
+try{localStorage.setItem(BSPM_RELIABILITY_HISTORY_KEY,JSON.stringify(retainedReliabilityHistory))}catch(error){console.warn('Could not save reliability history',error)}
+renderReliabilityHistory(retainedReliabilityHistory);
 }catch(error){$('reliabilitySummary').textContent='Source checks could not be completed: '+String(error?.message||error);console.error(error)}
 finally{button.disabled=false;button.textContent='↻ Check all sources'}
 }
