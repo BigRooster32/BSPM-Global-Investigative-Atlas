@@ -507,18 +507,22 @@ async function loadAlerts(){
 }
 async function loadGlobalHazards(){const d=await json('https://www.gdacs.org/gdacsapi/api/Events/geteventlist/EVENTS4APP');globalHazards=d.features||d.data?.features||[];initGeoReplay();$('globalHazardCount').textContent=globalHazards.length+' global events · GDACS';$('globalHazardList').innerHTML=globalHazards.slice(0,45).map(f=>{const p=f.properties||{},level=String(p.alertlevel||p.alertLevel||'unrated').toUpperCase(),name=p.name||p.eventtype||'Global hazard',where=p.country||p.location||p.todate||'';return item(name,level+' alert · '+where,'https://www.gdacs.org/','GDACS details')}).join('')||'No global events returned';addQuakePins();geoArchiveCollect();updatePriorityAlert();return true}
 function updatePriorityAlert(){
- const g=globalHazards.find(f=>['red','orange'].includes(String(f.properties?.alertlevel||f.properties?.alertLevel||'').toLowerCase()));
- const n=alerts.find(f=>['Extreme','Severe'].includes(f.properties?.severity));
- const p=g?.properties||n?.properties;
- if(!p){$('priorityAlert').style.display='none';return}
- const isNws=!!n&&!g, title=p.name||p.event||p.eventtype||'Priority public hazard alert';
+ const rank={Extreme:4,Severe:3,red:4,orange:3};
+ const candidates=[];
+ alerts.forEach(f=>{const p=f.properties||{},level=rank[p.severity]||0;if(level)candidates.push({provider:'NWS',p,level,time:Date.parse(p.sent||p.effective||p.onset||'')||0,url:p.web||f.id||'https://www.weather.gov/'})});
+ globalHazards.forEach(f=>{const p=f.properties||{},level=rank[String(p.alertlevel||p.alertLevel||'').toLowerCase()]||0;if(level)candidates.push({provider:'GDACS',p,level,time:Date.parse(p.fromdate||p.eventdate||p.todate||'')||0,url:p.url||p.web||'https://www.gdacs.org/'})});
+ candidates.sort((a,b)=>b.level-a.level||b.time-a.time||(a.provider==='NWS'?-1:1));
+ const chosen=candidates[0];
+ if(!chosen){$('priorityAlert').style.display='none';return}
+ const {p,provider}=chosen,isNws=provider==='NWS';
+ const title=p.name||p.event||p.eventtype||'Priority public hazard alert';
  const detail=p.country||p.areaDesc||p.location||p.severity||'';
  const office=p.senderName||p.sender||'Issuing office not supplied';
- const stamp=v=>v?new Date(v).toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC'):'Not supplied';
+ const stamp=v=>{if(!v)return 'Not supplied';const d=new Date(v);return Number.isNaN(d.getTime())?'Invalid timestamp supplied':d.toISOString().replace('T',' ').replace(/\.\d{3}Z$/,' UTC')};
  const timing=isNws
   ? 'Issuing office: '+office+' · Severity: '+(p.severity||'Not supplied')+' · Sent: '+stamp(p.sent)+' · Effective: '+stamp(p.effective||p.onset)+' · Expires: '+stamp(p.expires)
   : 'GDACS alert level: '+String(p.alertlevel||p.alertLevel||'not supplied').toUpperCase()+' · Event period: '+(p.fromdate||'start not supplied')+' – '+(p.todate||'end not supplied');
- $('priorityAlert').innerHTML='<strong>⚠ PRIORITY ALERT · '+esc(title)+'</strong><div>'+esc(detail)+'</div><small>'+esc(timing)+'</small><div><a href="'+esc(p.url||p.web||n?.id||'https://www.gdacs.org/')+'" target="_blank" rel="noopener">Open official '+(isNws?'NWS':'GDACS')+' source ↗</a></div>';
+ $('priorityAlert').innerHTML='<strong>⚠ PRIORITY ALERT · '+esc(title)+'</strong><div>'+esc(detail)+'</div><small>Provider: '+provider+' · Priority tier: '+chosen.level+'/4 · '+esc(timing)+'</small><div><a href="'+esc(chosen.url)+'" target="_blank" rel="noopener">Open official '+provider+' source ↗</a></div>';
  $('priorityAlert').style.display='block'
 }
 async function loadNasaEarthEvents(){
