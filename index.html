@@ -227,6 +227,7 @@ async function runAtlasSelfTest(){
  const globeTilesLoaded=viewer?.scene?.globe?.tilesLoaded===true;
  const queueObserved=Number(tileTelemetry.samples||0)>0;
  add('Globe tile queue telemetry',queueObserved,'Progress samples: '+(tileTelemetry.samples||0)+' · pending: '+(tileTelemetry.pending===null?'not observed':tileTelemetry.pending)+' · globe tilesLoaded: '+globeTilesLoaded);
+ add('Globe imagery readiness',queueObserved&&globeTilesLoaded&&Number(tileTelemetry.pending||0)===0,'Queue observed: '+queueObserved+' · tilesLoaded: '+globeTilesLoaded+' · pending: '+(tileTelemetry.pending===null?'not observed':tileTelemetry.pending)+' · this is Cesium readiness state, not proof of visible Earth pixels');
  add('Cesium render frames',Number(tileTelemetry.renderFrames||0)>0,'Frames observed: '+(tileTelemetry.renderFrames||0)+' · last render: '+(tileTelemetry.lastRenderAt||'not observed'));
  const faults=(window.__bspmAtlasFaults||[]).slice(-12);
  add('Captured browser errors',faults.length===0,faults.length+' error/rejection event(s) captured since load');
