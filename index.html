@@ -1055,8 +1055,9 @@ async function workspaceBackupCreate(){
   const events=await workspaceBackupReadArchive();
   const payload={format:'BSPM-Global-Investigative-Atlas-Workspace',version:1,createdAt:new Date().toISOString(),scope:'Same-origin browser localStorage plus BSPM_Global_Event_Archive/events IndexedDB store. Browser-local only; no remote account sync.',localStorage:local,indexedDB:{database:'BSPM_Global_Event_Archive',store:'events',records:events},summary:{localStorageKeys:Object.keys(local).length,archiveRecords:events.length}};
   try{if(!crypto.subtle)throw Error('Web Crypto unavailable');const bytes=new TextEncoder().encode(JSON.stringify(payload)),digest=await crypto.subtle.digest('SHA-256',bytes);payload.integrity={algorithm:'SHA-256',digest:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')};}catch(e){host.textContent='Backup created without an integrity checksum because browser cryptography was unavailable.';}
+  const checksumIncluded=!!payload.integrity;
   download('BSPM-Atlas-workspace-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',JSON.stringify(payload,null,2),'application/json');
-  host.textContent='Backup prepared: '+payload.summary.localStorageKeys+' local browser keys and '+events.length+' archived event records. Store the downloaded JSON somewhere safe. This file may contain private investigative notes and should be protected.';
+  host.textContent='Backup prepared: '+payload.summary.localStorageKeys+' local browser keys and '+events.length+' archived event records. '+(checksumIncluded?'SHA-256 integrity checksum included. ':'No checksum is available in this browser. ')+'Store the downloaded JSON somewhere safe. This file may contain private investigative notes and should be protected.';
  }catch(e){host.textContent='Backup could not be completed: '+e.message}
 }
 function workspaceBackupIdentity(x){if(x&&typeof x==='object'){for(const k of ['id','key','archiveKey','awardId','sourceUrl'])if(x[k]!==undefined&&x[k]!==null&&String(x[k]))return k+':'+String(x[k]);}return 'json:'+JSON.stringify(x)}
