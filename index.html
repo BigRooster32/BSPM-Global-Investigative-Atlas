@@ -1063,7 +1063,7 @@ async function workspaceBackupPreview(file){
  try{
   if(file.size>50*1024*1024)throw Error('Backup exceeds the 50 MB safety limit.');
   const data=JSON.parse(await file.text());
-  if(!data||data.format!=='BSPM-Global-Investigative-Atlas-Workspace'||data.version!==1||!data.localStorage||typeof data.localStorage!=='object'||Array.isArray(data.localStorage)||!data.indexedDB||!Array.isArray(data.indexedDB.records))throw Error('This is not a supported Atlas workspace backup.');
+  if(!data||data.format!=='BSPM-Global-Investigative-Atlas-Workspace'||data.version!==1||!data.localStorage||typeof data.localStorage!=='object'||Array.isArray(data.localStorage)||!data.indexedDB||data.indexedDB.database!=='BSPM_Global_Event_Archive'||data.indexedDB.store!=='events'||!Array.isArray(data.indexedDB.records))throw Error('This is not a supported Atlas workspace backup.');
   const localPlan=[];let invalidKeys=0,addedLocal=0,mergedLocal=0,skippedLocal=0;
   for(const [key,raw] of Object.entries(data.localStorage)){
    if(typeof key!=='string'||typeof raw!=='string'){invalidKeys++;continue}
@@ -1077,9 +1077,9 @@ async function workspaceBackupPreview(file){
   }
   const db=geoArchiveDB&&!geoArchiveDB.closed?geoArchiveDB:await geoArchiveOpen();
   const existing=await new Promise((resolve,reject)=>{const req=db.transaction('events','readonly').objectStore('events').getAllKeys();req.onsuccess=()=>resolve(new Set((req.result||[]).map(String)));req.onerror=()=>reject(req.error||Error('Could not inspect current event archive'))});
-  const validEvents=data.indexedDB.records.filter(x=>x&&typeof x.key==='string'&&Number.isFinite(x.time)&&Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)&&safeHttpUrl(x.sourceUrl));
-  const invalidEvents=data.indexedDB.records.length-validEvents.length,archiveAdds=validEvents.filter(x=>!existing.has(x.key));
-  const plan={localPlan,archiveAdds,summary:{backupCreatedAt:data.createdAt||'unknown',backupLocalKeys:Object.keys(data.localStorage).length,localKeysAdded:addedLocal,arrayItemsMerged:mergedLocal,localKeysSkipped:skippedLocal,invalidLocalEntries:invalidKeys,archiveRecordsInBackup:data.indexedDB.records.length,archiveRecordsToAdd:archiveAdds.length,archiveDuplicates:validEvents.length-archiveAdds.length,invalidArchiveRecords:invalidEvents}};
+  const validEvents=data.indexedDB.records.filter(x=>x&&typeof x.key==='string'&&x.key.length>0&&x.key.length<=512&&Number.isFinite(x.time)&&Number.isFinite(x.latitude)&&x.latitude>=-90&&x.latitude<=90&&Number.isFinite(x.longitude)&&x.longitude>=-180&&x.longitude<=180&&safeHttpUrl(x.sourceUrl));
+  const invalidEvents=data.indexedDB.records.length-validEvents.length,archiveAdds=[],plannedKeys=new Set(existing);let archiveDuplicates=0;for(const record of validEvents){if(plannedKeys.has(record.key)){archiveDuplicates++;continue}plannedKeys.add(record.key);archiveAdds.push(record)}
+  const plan={localPlan,archiveAdds,summary:{backupCreatedAt:data.createdAt||'unknown',backupLocalKeys:Object.keys(data.localStorage).length,localKeysAdded:addedLocal,arrayItemsMerged:mergedLocal,localKeysSkipped:skippedLocal,invalidLocalEntries:invalidKeys,archiveRecordsInBackup:data.indexedDB.records.length,archiveRecordsToAdd:archiveAdds.length,archiveDuplicates,invalidArchiveRecords:invalidEvents}};
   window.__bspmPendingWorkspaceRestore=plan;
   host.innerHTML='<b>Restore preview — no data changed</b><div class="item">'+esc(JSON.stringify(plan.summary,null,2))+'</div><p class="muted">Restore will add missing local keys, append unseen array records, and add archive records only when their key is absent. Existing non-array settings, duplicate records and existing archive entries will be left untouched. Invalid archive entries will be skipped.</p><div class="row"><button type="button" id="workspaceBackupConfirm">Confirm merge restore</button><button type="button" id="workspaceBackupCancel">Cancel restore</button></div>';
   $('workspaceBackupConfirm').onclick=workspaceBackupApply;
