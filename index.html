@@ -433,7 +433,35 @@ async function geoArchiveCollect(){if(!geoArchiveReady)return;const records=[];q
 function geoArchiveStatus(message){const el=$('geoArchiveStatus');if(el)el.textContent=message;const info=$('geoArchiveInfo');if(info&&geoArchiveRecords.length){const oldest=Math.min(...geoArchiveRecords.map(r=>r.time)),newest=Math.max(...geoArchiveRecords.map(r=>r.time));info.textContent=geoArchiveRecords.length.toLocaleString()+' unique records stored locally · oldest '+new Date(oldest).toLocaleDateString()+' local ('+new Date(oldest).toISOString().slice(0,10)+' UTC date) · newest '+new Date(newest).toLocaleDateString()+' local ('+new Date(newest).toISOString().slice(0,10)+' UTC date)'}}
 async function geoArchiveInit(){try{geoArchiveDB=await geoArchiveOpen();geoArchiveRecords=await geoArchiveReadAll();geoArchiveReady=true;geoArchiveStatus(geoArchiveRecords.length+' archived records loaded');if(geoArchiveRecords.length)initGeoReplay()}catch(e){geoArchiveStatus('Local archive unavailable: '+e.message);console.warn('Local archive unavailable',e)}}
 function geoArchiveExport(){const payload={format:'BSPM-Global-Investigative-Atlas-Archive',version:1,exportedAt:new Date().toISOString(),records:geoArchiveRecords};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='BSPM-Global-Event-Archive-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url)}
-async function geoArchiveImport(file){if(!file||!geoArchiveReady)return;try{const data=JSON.parse(await file.text());if(data.format!=='BSPM-Global-Investigative-Atlas-Archive'||!Array.isArray(data.records))throw Error('Not a recognized BSPM event archive');const valid=data.records.filter(r=>r&&typeof r.key==='string'&&Number.isFinite(r.time)&&Number.isFinite(r.longitude)&&Number.isFinite(r.latitude)&&r.longitude>=-180&&r.longitude<=180&&r.latitude>=-90&&r.latitude<=90&&['USGS','GDACS','NASA EONET'].includes(r.source));await geoArchivePutBatch(valid);geoArchiveRecords=await geoArchiveReadAll();geoArchiveStatus('Imported '+valid.length+' valid records · '+geoArchiveRecords.length+' total');initGeoReplay()}catch(e){geoArchiveStatus('Import failed: '+e.message)}}
+async function geoArchiveImport(file){
+ if(!file||!geoArchiveReady)return;
+ try{
+  const data=JSON.parse(await file.text());
+  if(data.format!=='BSPM-Global-Investigative-Atlas-Archive'||!Array.isArray(data.records))throw Error('Not a recognized BSPM event archive');
+  const valid=data.records.filter(r=>{
+   if(!r||typeof r!=='object'||Array.isArray(r)||!['USGS','GDACS','NASA EONET'].includes(r.source))return false;
+   if(typeof r.key!=='string'||!r.key.startsWith(r.source+':')||!r.key.slice(r.source.length+1).trim())return false;
+   if(!Number.isFinite(r.time)||!Number.isFinite(new Date(r.time).getTime())||!Number.isFinite(r.longitude)||!Number.isFinite(r.latitude)||r.longitude < -180||r.longitude > 180||r.latitude < -90||r.latitude > 90)return false;
+   if(typeof r.title!=='string'||!r.title.trim()||typeof r.sourceUrl!=='string'||!safeHttpUrl(r.sourceUrl))return false;
+   return true;
+  }).map(r=>({
+   key:r.key,source:r.source,sourceId:typeof r.sourceId==='string'?r.sourceId:r.key.slice(r.source.length+1),
+   time:r.time,longitude:r.longitude,latitude:r.latitude,
+   depth:r.source==='USGS'&&Number.isFinite(r.depth)?Math.max(0,r.depth):0,
+   title:r.title.slice(0,500),place:typeof r.place==='string'?r.place.slice(0,500):'',
+   magnitude:Number.isFinite(r.magnitude)?r.magnitude:null,
+   alertLevel:typeof r.alertLevel==='string'?r.alertLevel.slice(0,100):null,
+   sourceUrl:safeHttpUrl(r.sourceUrl),
+   properties:r.properties&&typeof r.properties==='object'&&!Array.isArray(r.properties)?r.properties:{},
+   firstCollected:Number.isFinite(r.firstCollected)?r.firstCollected:Date.now(),
+   lastCollected:Number.isFinite(r.lastCollected)?r.lastCollected:Date.now()
+  }));
+  await geoArchivePutBatch(valid);
+  geoArchiveRecords=await geoArchiveReadAll();
+  geoArchiveStatus('Imported '+valid.length+' validated records · '+geoArchiveRecords.length+' total · '+(data.records.length-valid.length)+' rejected');
+  initGeoReplay();
+ }catch(e){geoArchiveStatus('Import failed: '+e.message)}
+}
 let geoReplayCursor=Infinity,geoReplayTimer=null,geoReplayEvents=[],geoReplayBounds=null;
 function parseProviderEventTime(raw){
  if(raw===null||raw===undefined||raw==='')return null;
