@@ -475,7 +475,7 @@ return {ok:response.ok&&validJson,cors:false,http:response.status,ms:Math.round(
 }catch(e){return {ok:false,cors:e.name!=='AbortError',http:0,ms:Math.round(performance.now()-started),checked,at,dataTime:'',message:e.name==='AbortError'?'Timed out after 12 seconds':'Browser could not read endpoint (CORS, network, or policy restriction)'}}
 finally{clearTimeout(timer)}
 }
-async function runReliabilityChecks(){
+async function runReliabilityChecksCore(){
 const button=$('runReliability');button.disabled=true;button.textContent='Checking…';$('reliabilitySummary').textContent='Checking public endpoints in parallel. This may take several seconds…';
 try{
 const results=await Promise.all(reliabilitySources.map(async source=>{try{return [source.id,await checkReliabilitySource(source)]}catch(error){return [source.id,{ok:false,cors:false,http:0,ms:0,checked:new Date().toLocaleString(),at:Date.now(),dataTime:'',message:'Check could not be completed: '+String(error?.message||error)}]}}));
@@ -487,6 +487,20 @@ finally{button.disabled=false;button.textContent='↻ Check all sources'}
 $('runReliability').onclick=runReliabilityChecks;
 try{const saved=JSON.parse(localStorage.getItem('bspm_feed_reliability')||'{}');if(saved&&typeof saved==='object')reliabilityResults=saved}catch(e){}
 renderReliability();
+let bspmReliabilityPromise=null;
+function runReliabilityChecks(){
+ if(bspmReliabilityPromise)return bspmReliabilityPromise;
+ bspmReliabilityPromise=runReliabilityChecksCore().finally(()=>{bspmReliabilityPromise=null});
+ return bspmReliabilityPromise;
+}
+const BSPM_RELIABILITY_REFRESH_MS=30*60*1000;
+setTimeout(()=>{if(!document.hidden)runReliabilityChecks()},2500);
+setInterval(()=>{if(!document.hidden)runReliabilityChecks()},BSPM_RELIABILITY_REFRESH_MS);
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)return;
+ const latest=Math.max(0,...Object.values(reliabilityResults).map(x=>Number(x?.at)||0));
+ if(!latest||Date.now()-latest>=BSPM_RELIABILITY_REFRESH_MS)runReliabilityChecks();
+});
 const BSPM_FEED_HISTORY_KEY='bspm_live_feed_refresh_history_v1';
 function renderLiveFeedHealth(history){
  const latest=Array.isArray(history)&&history.length?history[0]:null;
