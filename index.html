@@ -263,6 +263,8 @@ async function runAtlasSelfTest(){
  const layers=viewer?.imageryLayers?Array.from({length:viewer.imageryLayers.length},(_,i)=>{const l=viewer.imageryLayers.get(i),p=l.imageryProvider;return {index:i,show:!!l.show,alpha:l.alpha,provider:p?.constructor?.name||'unknown',providerLabel:p?.__bspmLabel||'unlabelled provider',providerReady:p?.ready??null,tilingScheme:p?.tilingScheme?.constructor?.name||null}}):[];
  const visibleImagery=layers.filter(l=>l.show&&Number(l.alpha)>0);
  const providerReady=visibleImagery.filter(l=>l.providerReady!==false);
+ const namedLayers=layers.filter(l=>l.providerLabel&&l.providerLabel!=='unlabelled provider');
+ add('Named imagery layers',namedLayers.length===layers.length&&layers.length>0,namedLayers.map(l=>l.providerLabel).join(' → ')||'No named imagery layers');
  add('Visible imagery providers',visibleImagery.length>0&&providerReady.length>0,visibleImagery.length+' visible layer(s) · '+providerReady.length+' not reporting provider-not-ready');
  add('Browser storage',!!window.localStorage,'localStorage '+(window.localStorage?'available':'unavailable'));
  add('IndexedDB',!!window.indexedDB,window.indexedDB?'Available':'Unavailable');
