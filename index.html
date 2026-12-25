@@ -109,6 +109,7 @@ function page(name){document.querySelectorAll('main section').forEach(x=>x.class
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{const n=b.dataset.page;const m={money:'economy',military:'military',earthhealth:'earthhealth',weather:'weather',ocean:'ocean',space:'space',crime:'crime',hazards:'hazards',investigations:'investigations',evidence:'evidence'};if(m[n])activateAtlasLayer(m[n]);page(n)});
 window.__bspmImageryErrors=window.__bspmImageryErrors||[];
 window.__bspmTileTelemetry=window.__bspmTileTelemetry||{samples:0,pending:null,lastPending:null,lastChangeAt:null,settledAt:null,renderFrames:0,lastRenderAt:null};
+window.__bspmWebGLContextEvents=window.__bspmWebGLContextEvents||[];
 function trackImageryProvider(provider,label){
  const event=provider?.errorEvent;
  if(event?.addEventListener)event.addEventListener(error=>{
@@ -135,6 +136,18 @@ function initGlobe(){
  if(!window.Cesium){$('globeBoot').textContent='Loading backup Earth engine…';$('lastUpdated').textContent='Waiting for 3D engine';let attempts=0;const waitForCesium=()=>{if(window.Cesium){initGlobe();return}if(++attempts<24){setTimeout(waitForCesium,500);return}$('globeBoot').textContent='3D engine unavailable. Both CDN attempts failed or were blocked.';$('globeBoot').style.background='#5a171c';$('lastUpdated').textContent='Cesium unavailable'};waitForCesium();return}
  try{
   viewer=new Cesium.Viewer('globe',{animation:false,timeline:false,baseLayerPicker:false,baseLayer:false,geocoder:false,homeButton:true,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:true,selectionIndicator:true,terrainProvider:new Cesium.EllipsoidTerrainProvider(),sceneMode:Cesium.SceneMode.SCENE3D,requestRenderMode:false,shouldAnimate:false,contextOptions:{webgl:{alpha:false,antialias:true,preserveDrawingBuffer:false}}});
+  const globeCanvas=viewer.scene.canvas;
+  if(!globeCanvas.__bspmContextWatch){
+   globeCanvas.__bspmContextWatch=true;
+   globeCanvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    window.__bspmWebGLContextEvents.push({type:'lost',at:new Date().toISOString(),message:'WebGL context lost; browser restoration requested'});
+   },false);
+   globeCanvas.addEventListener('webglcontextrestored',()=>{
+    window.__bspmWebGLContextEvents.push({type:'restored',at:new Date().toISOString(),message:'WebGL context restored'});
+    try{viewer?.resize();viewer?.scene?.requestRender();}catch(e){}
+   },false);
+  }
   viewer.imageryLayers.removeAll();
   const tileTelemetry=window.__bspmTileTelemetry;
   viewer.scene.globe.tileLoadProgressEvent.addEventListener(pending=>{
@@ -239,6 +252,9 @@ async function runAtlasSelfTest(){
  let gl=null,glError='';
  if(canvas){try{gl=canvas.getContext('webgl2')||canvas.getContext('webgl')||canvas.getContext('experimental-webgl')}catch(e){glError=e.message}}
  add('WebGL context',!!gl,gl?'Browser returned a WebGL context':(glError||'No WebGL context available'));
+ const contextLost=!!gl?.isContextLost?.();
+ const contextEvents=(window.__bspmWebGLContextEvents||[]).slice(-10);
+ add('WebGL context health',!!gl&&!contextLost,'Context lost: '+contextLost+' · events since page load: '+contextEvents.length+(contextEvents.length?' · latest: '+contextEvents[contextEvents.length-1].type+' at '+contextEvents[contextEvents.length-1].at:''));
  add('Cesium viewer',!!viewer&&!(viewer.isDestroyed?.()),viewer?(viewer.isDestroyed?.()?'Viewer destroyed':'Viewer instance active'):'Viewer not initialized');
  add('3D globe visibility',!!viewer?.scene?.globe?.show,viewer?.scene?.globe?.show?'Globe rendering enabled':'Globe hidden or scene unavailable');
  const layerCount=viewer?.imageryLayers?.length??0;
@@ -257,7 +273,7 @@ async function runAtlasSelfTest(){
  add('Cesium render frames',Number(tileTelemetry.renderFrames||0)>0,'Frames observed: '+(tileTelemetry.renderFrames||0)+' · last render: '+(tileTelemetry.lastRenderAt||'not observed'));
  const faults=(window.__bspmAtlasFaults||[]).slice(-12);
  add('Captured browser errors',faults.length===0,faults.length+' error/rejection event(s) captured since load');
- const report={generatedAt:new Date().toISOString(),page:location.href,checks,viewer:{sceneMode:viewer?.scene?.mode??null,canvasWidth:canvas?.width??null,canvasHeight:canvas?.height??null,cameraHeight:viewer?.camera?.positionCartographic?.height??null,globeTilesLoaded:globeTilesLoaded,tileTelemetry:{samples:tileTelemetry.samples||0,pending:tileTelemetry.pending??null,lastPending:tileTelemetry.lastPending??null,lastChangeAt:tileTelemetry.lastChangeAt??null,settledAt:tileTelemetry.settledAt??null,renderFrames:tileTelemetry.renderFrames||0,lastRenderAt:tileTelemetry.lastRenderAt??null},imageryLayers:layers},capturedErrors:faults,imageryErrors:tileErrors,tileProbeLocation:{overview:probeOverview,detail:probeDetail},tileImageProbes:tileProbes,limitations:['Tile image probes verify browser retrieval and image decoding for one sample tile per provider, not global coverage.','Successful sample tile decoding does not prove Cesium drew those tiles on the globe.','WebGL availability and render frames do not prove visible Earth pixels.','A zero tile queue can occur before imagery requests begin; inspect sample count and timestamps.','This report is generated locally in this browser.']};
+ const report={generatedAt:new Date().toISOString(),page:location.href,checks,viewer:{sceneMode:viewer?.scene?.mode??null,canvasWidth:canvas?.width??null,canvasHeight:canvas?.height??null,cameraHeight:viewer?.camera?.positionCartographic?.height??null,globeTilesLoaded:globeTilesLoaded,tileTelemetry:{samples:tileTelemetry.samples||0,pending:tileTelemetry.pending??null,lastPending:tileTelemetry.lastPending??null,lastChangeAt:tileTelemetry.lastChangeAt??null,settledAt:tileTelemetry.settledAt??null,renderFrames:tileTelemetry.renderFrames||0,lastRenderAt:tileTelemetry.lastRenderAt??null},imageryLayers:layers},capturedErrors:faults,imageryErrors:tileErrors,webglContext:{lost:contextLost,events:contextEvents},tileProbeLocation:{overview:probeOverview,detail:probeDetail},tileImageProbes:tileProbes,limitations:['Tile image probes verify browser retrieval and image decoding for one sample tile per provider, not global coverage.','Successful sample tile decoding does not prove Cesium drew those tiles on the globe.','WebGL availability and render frames do not prove visible Earth pixels.','A zero tile queue can occur before imagery requests begin; inspect sample count and timestamps.','This report is generated locally in this browser.']};
  const passed=checks.filter(x=>x.status==='PASS').length,review=checks.length-passed;
  $('atlasSelfTestSummary').textContent=passed+'/'+checks.length+' checks passed · '+review+' need review · '+faults.length+' browser error(s) captured. Copy or share the report if the globe remains black.';
  $('atlasSelfTestOutput').value=JSON.stringify(report,null,2);
