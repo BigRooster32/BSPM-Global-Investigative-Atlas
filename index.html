@@ -119,8 +119,23 @@ function trackImageryProvider(provider,label){
  });
  return provider;
 }
+function monitorSatelliteLayer(layer){
+ const failures=[];
+ layer.imageryProvider.errorEvent.addEventListener(()=>{
+  const now=Date.now();failures.push(now);
+  while(failures.length&&now-failures[0]>20000)failures.shift();
+  if(failures.length>=8&&layer.show){
+   layer.show=false;
+   viewer.scene.requestRender();
+   $('lastUpdated').textContent='Esri satellite tiles are failing · showing OpenStreetMap fallback';
+   const badge=$('globeBoot');
+   if(badge){badge.textContent='Satellite imagery unavailable · geographic fallback active';badge.style.background='#75521a';}
+  }
+ });
+ return layer;
+}
 function mapProvider(kind){const urls={satellite:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',street:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',topo:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}'};return new Cesium.UrlTemplateImageryProvider({url:urls[kind],credit:kind==='satellite'?'Esri World Imagery':kind==='topo'?'Esri World Topographic Map':'© OpenStreetMap contributors',maximumLevel:19})}
-function setBasemap(kind){if(!viewer)return;if(!['satellite','street','topo'].includes(kind)){console.warn('Unsupported basemap:',kind);return}window.__bspmSelectedBasemap=kind;viewer.imageryLayers.removeAll();if(kind==='satellite'){viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('street'),'OpenStreetMap street tiles'));viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('satellite'),'Esri satellite imagery'));try{viewer.imageryLayers.addImageryProvider(trackImageryProvider(new Cesium.UrlTemplateImageryProvider({url:'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',credit:'Esri reference labels'}),'Esri reference labels'))}catch(e){console.warn('Labels overlay unavailable',e)}}else{viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider(kind),'Basemap '+kind))}viewer.scene.requestRender();$('lastUpdated').textContent='Basemap: '+kind+' · street fallback beneath satellite'}
+function setBasemap(kind){if(!viewer)return;if(!['satellite','street','topo'].includes(kind)){console.warn('Unsupported basemap:',kind);return}window.__bspmSelectedBasemap=kind;viewer.imageryLayers.removeAll();if(kind==='satellite'){viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('street'),'OpenStreetMap street tiles'));monitorSatelliteLayer(viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('satellite'),'Esri satellite imagery')));try{viewer.imageryLayers.addImageryProvider(trackImageryProvider(new Cesium.UrlTemplateImageryProvider({url:'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',credit:'Esri reference labels'}),'Esri reference labels'))}catch(e){console.warn('Labels overlay unavailable',e)}}else{viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider(kind),'Basemap '+kind))}viewer.scene.requestRender();$('lastUpdated').textContent='Basemap: '+kind+' · street fallback beneath satellite'}
 async function enableTerrain(){if(!viewer)return;try{if(!Cesium.ArcGISTiledElevationTerrainProvider?.fromUrl){throw Error('Cesium ArcGIS terrain class is unavailable')}const terrain=await Cesium.ArcGISTiledElevationTerrainProvider.fromUrl('https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer');viewer.terrainProvider=terrain;viewer.scene.globe.depthTestAgainstTerrain=true;viewer.scene.globe.showWaterEffect=true;viewer.scene.requestRender();$('lastUpdated').textContent='Global elevation terrain connected';}catch(e){console.warn('Terrain provider unavailable',e);$('lastUpdated').textContent='Terrain connection failed: '+e.message;}}
 async function enableBuildings(){if(!viewer||!Cesium.createOsmBuildingsAsync)return;try{const buildings=await Cesium.createOsmBuildingsAsync();viewer.scene.primitives.add(buildings);viewer.scene.requestRender();$('lastUpdated').textContent='3D building layer connected';}catch(e){console.warn('3D buildings unavailable (ion access or network)',e);}}
 // WGS84-aware Winkel Tripel projection for a balanced oval world map.
@@ -165,17 +180,7 @@ function initGlobe(){
   // Street tiles remain beneath satellite imagery as a geographic fallback.
   const streetLayer=viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('street'),'OpenStreetMap street tiles'));streetLayer.alpha=1;streetLayer.show=true;
   const satelliteLayer=viewer.imageryLayers.addImageryProvider(trackImageryProvider(mapProvider('satellite'),'Esri satellite imagery'));satelliteLayer.alpha=1;satelliteLayer.show=true;
-  const satelliteFailures=[];
-  satelliteLayer.imageryProvider.errorEvent.addEventListener(error=>{
-   const now=Date.now();satelliteFailures.push(now);
-   while(satelliteFailures.length&&now-satelliteFailures[0]>20000)satelliteFailures.shift();
-   if(satelliteFailures.length>=8&&satelliteLayer.show){
-    satelliteLayer.show=false;
-    viewer.scene.requestRender();
-    $('lastUpdated').textContent='Esri satellite tiles are failing · showing OpenStreetMap fallback';
-    const badge=$('globeBoot');if(badge){badge.textContent='Satellite imagery unavailable · geographic fallback active';badge.style.background='#75521a';}
-   }
-  });
+  monitorSatelliteLayer(satelliteLayer);
   try{viewer.imageryLayers.addImageryProvider(trackImageryProvider(new Cesium.UrlTemplateImageryProvider({url:'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',credit:'Esri reference labels'}),'Esri reference labels'))}catch(e){console.warn('Reference labels unavailable',e)}
   viewer.scene.globe.show=true;viewer.scene.skyAtmosphere.show=true;viewer.scene.backgroundColor=Cesium.Color.fromCssColorString('#071321');viewer.scene.globe.enableLighting=true;
   viewer.scene.globe.showGroundAtmosphere=true;
