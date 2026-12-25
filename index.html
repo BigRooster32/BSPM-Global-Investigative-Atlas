@@ -430,7 +430,7 @@ function geoArchiveNormalizeNasa(event){
  return {key:'NASA EONET:'+id,source:'NASA EONET',sourceId:id,time,longitude:lon,latitude:lat,depth:0,title:event.title||'NASA natural event',place:categories.join(', '),magnitude:null,alertLevel:null,sourceUrl:source,properties:event,firstCollected:Date.now(),lastCollected:Date.now()};
 }
 async function geoArchiveCollect(){if(!geoArchiveReady)return;const records=[];quakes.forEach(f=>{const r=geoArchiveNormalize(f,'USGS');if(r)records.push(r)});globalHazards.forEach(f=>{const r=geoArchiveNormalize(f,'GDACS');if(r)records.push(r)});nasaEarthEvents.forEach(event=>{const r=geoArchiveNormalizeNasa(event);if(r)records.push(r)});if(!records.length){geoArchiveStatus('No georeferenced timestamped records in current feeds');return}try{await geoArchivePutBatch(records);geoArchiveRecords=await geoArchiveReadAll();geoArchiveStatus(records.length+' feed records checked · '+geoArchiveRecords.length+' unique archived');initGeoReplay()}catch(e){console.warn('Archive save failed',e);geoArchiveStatus('Archive save failed: '+e.message)}}
-function geoArchiveStatus(message){const el=$('geoArchiveStatus');if(el)el.textContent=message;const info=$('geoArchiveInfo');if(info&&geoArchiveRecords.length)info.textContent=geoArchiveRecords.length.toLocaleString()+' unique records stored locally · oldest '+new Date(Math.min(...geoArchiveRecords.map(r=>r.time))).toLocaleDateString()+' · newest '+new Date(Math.max(...geoArchiveRecords.map(r=>r.time))).toLocaleDateString()}
+function geoArchiveStatus(message){const el=$('geoArchiveStatus');if(el)el.textContent=message;const info=$('geoArchiveInfo');if(info&&geoArchiveRecords.length){const oldest=Math.min(...geoArchiveRecords.map(r=>r.time)),newest=Math.max(...geoArchiveRecords.map(r=>r.time));info.textContent=geoArchiveRecords.length.toLocaleString()+' unique records stored locally · oldest '+new Date(oldest).toLocaleDateString()+' local ('+new Date(oldest).toISOString().slice(0,10)+' UTC date) · newest '+new Date(newest).toLocaleDateString()+' local ('+new Date(newest).toISOString().slice(0,10)+' UTC date)'}}
 async function geoArchiveInit(){try{geoArchiveDB=await geoArchiveOpen();geoArchiveRecords=await geoArchiveReadAll();geoArchiveReady=true;geoArchiveStatus(geoArchiveRecords.length+' archived records loaded');if(geoArchiveRecords.length)initGeoReplay()}catch(e){geoArchiveStatus('Local archive unavailable: '+e.message);console.warn('Local archive unavailable',e)}}
 function geoArchiveExport(){const payload={format:'BSPM-Global-Investigative-Atlas-Archive',version:1,exportedAt:new Date().toISOString(),records:geoArchiveRecords};const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='BSPM-Global-Event-Archive-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url)}
 async function geoArchiveImport(file){if(!file||!geoArchiveReady)return;try{const data=JSON.parse(await file.text());if(data.format!=='BSPM-Global-Investigative-Atlas-Archive'||!Array.isArray(data.records))throw Error('Not a recognized BSPM event archive');const valid=data.records.filter(r=>r&&typeof r.key==='string'&&Number.isFinite(r.time)&&Number.isFinite(r.longitude)&&Number.isFinite(r.latitude)&&r.longitude>=-180&&r.longitude<=180&&r.latitude>=-90&&r.latitude<=90&&['USGS','GDACS','NASA EONET'].includes(r.source));await geoArchivePutBatch(valid);geoArchiveRecords=await geoArchiveReadAll();geoArchiveStatus('Imported '+valid.length+' valid records · '+geoArchiveRecords.length+' total');initGeoReplay()}catch(e){geoArchiveStatus('Import failed: '+e.message)}}
@@ -487,7 +487,24 @@ $('bankSearch').onclick=searchBanks;$('bankQuery').addEventListener('keydown',e=
 function item(title,sub,link,label='Open source'){return '<div class="item"><b>'+esc(title)+'</b><small>'+esc(sub||'')+'</small>'+(link?'<div><a target="_blank" rel="noopener" href="'+esc(link)+'">'+esc(label)+' ↗</a></div>':'')+'</div>'}
 async function json(url,options={}){const controller=new AbortController(),timeout=Math.max(1000,Number(options.timeout)||20000),timer=setTimeout(()=>controller.abort(),timeout);try{const r=await fetch(url,{headers:{Accept:'application/geo+json, application/json',...(options.headers||{})},signal:controller.signal,cache:options.cache||'default'});if(!r.ok)throw Error('HTTP '+r.status+' from '+new URL(url).hostname);const type=(r.headers.get('content-type')||'').toLowerCase();if(type.includes('text/html'))throw Error('Expected JSON but '+new URL(url).hostname+' returned HTML');try{return await r.json()}catch(e){throw Error('Invalid JSON from '+new URL(url).hostname+': '+e.message)}}catch(e){if(e.name==='AbortError')throw Error('Request timed out after '+Math.round(timeout/1000)+' seconds: '+new URL(url).hostname);throw e}finally{clearTimeout(timer)}}
 async function loadQuakes(){const d=await json('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson');quakes=d.features||[];$('quakeCount').textContent=quakes.length.toLocaleString();initGeoReplay();renderGeoTimeline();$('hazardQuakes').innerHTML=quakes.slice(0,50).map(f=>item(f.properties.title,new Date(f.properties.time).toLocaleString()+' · '+f.properties.place+' · M'+f.properties.mag,f.properties.url)).join('')||'No events returned';addQuakePins();geoArchiveCollect();return true}
-async function loadAlerts(){const d=await json('https://api.weather.gov/alerts/active?status=actual');alerts=d.features||[];$('alertCount').textContent=alerts.length.toLocaleString();$('weatherAlerts').innerHTML=alerts.slice(0,35).map(f=>item(f.properties.event+' · '+(f.properties.areaDesc||''),f.properties.severity+' · '+f.properties.urgency+' · expires '+(f.properties.expires||'unknown'),f.properties.web||f.id)).join('')||'No active alerts returned';updatePriorityAlert();return true}
+async function loadAlerts(){
+ const d=await json('https://api.weather.gov/alerts/active?status=actual');
+ alerts=d.features||[];
+ $('alertCount').textContent=alerts.length.toLocaleString();
+ const rank={Extreme:4,Severe:3,Moderate:2,Minor:1,Unknown:0};
+ const stamp=v=>{const t=v?new Date(v):null;return t&&!Number.isNaN(t.getTime())?t.toISOString().replace('T',' ').replace(/\\.\\d{3}Z$/,' UTC'):'not supplied'};
+ const ordered=[...alerts].sort((a,b)=>{
+  const pa=a.properties||{},pb=b.properties||{};
+  return (rank[pb.severity]||0)-(rank[pa.severity]||0)||Date.parse(pb.sent||0)-Date.parse(pa.sent||0);
+ });
+ $('weatherAlerts').innerHTML=ordered.slice(0,35).map(f=>{
+  const p=f.properties||{};
+  const detail='Severity: '+(p.severity||'not supplied')+' · Urgency: '+(p.urgency||'not supplied')+' · Certainty: '+(p.certainty||'not supplied')+' · Issuer: '+(p.senderName||'not supplied')+' · Sent: '+stamp(p.sent)+' · Effective: '+stamp(p.effective||p.onset)+' · Expires: '+stamp(p.expires);
+  return item((p.event||'Weather alert')+' · '+(p.areaDesc||'Area not supplied'),detail,p.web||f.id,'Official NWS alert');
+ }).join('')||'No active alerts returned';
+ updatePriorityAlert();
+ return true
+}
 async function loadGlobalHazards(){const d=await json('https://www.gdacs.org/gdacsapi/api/Events/geteventlist/EVENTS4APP');globalHazards=d.features||d.data?.features||[];initGeoReplay();$('globalHazardCount').textContent=globalHazards.length+' global events · GDACS';$('globalHazardList').innerHTML=globalHazards.slice(0,45).map(f=>{const p=f.properties||{},level=String(p.alertlevel||p.alertLevel||'unrated').toUpperCase(),name=p.name||p.eventtype||'Global hazard',where=p.country||p.location||p.todate||'';return item(name,level+' alert · '+where,'https://www.gdacs.org/','GDACS details')}).join('')||'No global events returned';addQuakePins();geoArchiveCollect();updatePriorityAlert();return true}
 function updatePriorityAlert(){
  const g=globalHazards.find(f=>['red','orange'].includes(String(f.properties?.alertlevel||f.properties?.alertLevel||'').toLowerCase()));
@@ -509,7 +526,7 @@ async function loadNasaEarthEvents(){
  const events=Array.isArray(d.events)?d.events:[];
  nasaEarthEvents=events;
  const summary=$('nasaEarthEventSummary'),list=$('nasaEarthEventList');
- if(summary)summary.textContent=events.length+' open catalogue events · NASA EONET · '+new Date().toLocaleString();
+ if(summary)summary.textContent=events.length+' open catalogue events · NASA EONET · retrieved locally '+new Date().toLocaleString()+' (browser local time)';
  if(list)list.innerHTML=events.slice(0,25).map(e=>{
   const cats=(e.categories||[]).map(c=>c.title||c.id).filter(Boolean).join(', ')||'Natural event';
   const fireText=String(e.title||'').match(/prescribed fire|prescribed burn|controlled burn/i);
