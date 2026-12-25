@@ -286,9 +286,12 @@ async function runAtlasSelfTest(){
  add('IndexedDB',!!window.indexedDB,window.indexedDB?'Available':'Unavailable');
  add('Canvas dimensions',!!canvas&&canvas.width>0&&canvas.height>0,canvas?canvas.width+' × '+canvas.height:'No Cesium canvas found');
  const tileErrors=(window.__bspmImageryErrors||[]).slice(-20);
- add('Imagery tile requests',tileErrors.length===0,tileErrors.length+' tile/provider error event(s) captured since load');
- const imageryErrorGroups=tileErrors.reduce((groups,error)=>{const key=error.provider||'Unknown provider';(groups[key]||(groups[key]=[])).push(error);return groups;},{});
- Object.entries(imageryErrorGroups).forEach(([provider,errors])=>{const latest=errors[errors.length-1],tile=latest.tile||{};add('Imagery provider: '+provider,false,errors.length+' captured error(s) · latest tile '+[tile.level,tile.x,tile.y].join('/')+' · '+latest.message);});
+ const recentImageryErrors=tileErrors.filter(error=>{const at=Date.parse(error.at||'');return Number.isFinite(at)&&Date.now()-at>=0&&Date.now()-at<=120000});
+ const historicalImageryErrors=tileErrors.length-recentImageryErrors.length;
+ add('Recent imagery tile requests',recentImageryErrors.length===0,recentImageryErrors.length+' tile/provider error event(s) in the last 2 minutes');
+ add('Historical imagery tile errors',true,historicalImageryErrors+' older or undated event(s) retained for diagnosis; historical errors do not imply the provider is failing now');
+ const imageryErrorGroups=recentImageryErrors.reduce((groups,error)=>{const key=error.provider||'Unknown provider';(groups[key]||(groups[key]=[])).push(error);return groups;},{});
+ Object.entries(imageryErrorGroups).forEach(([provider,errors])=>{const latest=errors[errors.length-1],tile=latest.tile||{};add('Recent imagery provider: '+provider,false,errors.length+' error(s) in the last 2 minutes · latest tile '+[tile.level,tile.x,tile.y].join('/')+' · '+latest.message);});
  const tileTelemetry=window.__bspmTileTelemetry||{};
  const globeTilesLoaded=viewer?.scene?.globe?.tilesLoaded===true;
  const queueObserved=Number(tileTelemetry.samples||0)>0;
