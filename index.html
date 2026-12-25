@@ -489,19 +489,23 @@ async function json(url,options={}){const controller=new AbortController(),timeo
 async function loadQuakes(){const d=await json('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson');quakes=d.features||[];$('quakeCount').textContent=quakes.length.toLocaleString();initGeoReplay();renderGeoTimeline();$('hazardQuakes').innerHTML=quakes.slice(0,50).map(f=>item(f.properties.title,new Date(f.properties.time).toLocaleString()+' · '+f.properties.place+' · M'+f.properties.mag,f.properties.url)).join('')||'No events returned';addQuakePins();geoArchiveCollect();return true}
 async function loadAlerts(){
  const d=await json('https://api.weather.gov/alerts/active?status=actual');
- alerts=d.features||[];
- $('alertCount').textContent=alerts.length.toLocaleString();
+ const received=Array.isArray(d.features)?d.features:[];
+ const now=Date.now();
+ const expired=received.filter(f=>{const raw=f.properties?.expires,t=raw?Date.parse(raw):NaN;return Number.isFinite(t)&&t<=now});
+ alerts=received.filter(f=>{const raw=f.properties?.expires,t=raw?Date.parse(raw):NaN;return !Number.isFinite(t)||t>now});
+ $('alertCount').textContent=alerts.length.toLocaleString()+' active'+(expired.length?' · '+expired.length+' expired excluded':'');
  const rank={Extreme:4,Severe:3,Moderate:2,Minor:1,Unknown:0};
  const stamp=v=>{const t=v?new Date(v):null;return t&&!Number.isNaN(t.getTime())?t.toISOString().replace('T',' ').replace(/\\.\\d{3}Z$/,' UTC'):'not supplied'};
+ const sentTime=p=>{const t=Date.parse(p.sent||'');return Number.isFinite(t)?t:0};
  const ordered=[...alerts].sort((a,b)=>{
   const pa=a.properties||{},pb=b.properties||{};
-  return (rank[pb.severity]||0)-(rank[pa.severity]||0)||Date.parse(pb.sent||0)-Date.parse(pa.sent||0);
+  return (rank[pb.severity]||0)-(rank[pa.severity]||0)||sentTime(pb)-sentTime(pa);
  });
  $('weatherAlerts').innerHTML=ordered.slice(0,35).map(f=>{
   const p=f.properties||{};
   const detail='Severity: '+(p.severity||'not supplied')+' · Urgency: '+(p.urgency||'not supplied')+' · Certainty: '+(p.certainty||'not supplied')+' · Issuer: '+(p.senderName||'not supplied')+' · Sent: '+stamp(p.sent)+' · Effective: '+stamp(p.effective||p.onset)+' · Expires: '+stamp(p.expires);
   return item((p.event||'Weather alert')+' · '+(p.areaDesc||'Area not supplied'),detail,p.web||f.id,'Official NWS alert');
- }).join('')||'No active alerts returned';
+ }).join('')||'No unexpired active alerts returned by NWS.';
  updatePriorityAlert();
  return true
 }
