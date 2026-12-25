@@ -200,11 +200,15 @@ async function runAtlasSelfTest(){
  try{viewer?.scene?.requestRender?.();await new Promise(resolve=>setTimeout(resolve,1500));}catch(e){}
  const checks=[];
  const add=(name,ok,detail)=>checks.push({name,status:ok?'PASS':'CHECK',detail:String(detail)});
- const tileProbes=await Promise.all([
-  probeAtlasTile('OpenStreetMap street tiles','https://tile.openstreetmap.org/2/1/1.png'),
-  probeAtlasTile('Esri World Imagery','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/2/1/1'),
-  probeAtlasTile('Esri reference labels','https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/2/1/1')
- ]);
+ const tileProbeSpecs=[
+  ['OpenStreetMap · overview','https://tile.openstreetmap.org/2/1/1.png'],
+  ['OpenStreetMap · detail','https://tile.openstreetmap.org/6/32/32.png'],
+  ['Esri satellite · overview','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/2/1/1'],
+  ['Esri satellite · detail','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/32/32'],
+  ['Esri labels · overview','https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/2/1/1'],
+  ['Esri labels · detail','https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/6/32/32']
+ ];
+ const tileProbes=await Promise.all(tileProbeSpecs.map(([label,url])=>probeAtlasTile(label,url)));
  tileProbes.forEach(p=>add('Tile image probe: '+p.provider,p.status==='loaded'&&p.width>0&&p.height>0,p.status+' · '+p.width+'×'+p.height+' · '+p.message));
  const required=['globe','lastUpdated','layerDetail','layerReliability','runAtlasSelfTest','atlasSelfTestOutput'];
  required.forEach(id=>add('Interface mount: '+id,!!$(id),$(id)?'Element exists':'Required element missing'));
