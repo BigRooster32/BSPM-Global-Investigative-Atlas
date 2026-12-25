@@ -179,6 +179,9 @@ function initGlobe(){
   setTimeout(()=>renderActiveAtlasLayers(),300);
   const resize=()=>{if(viewer&&!viewer.isDestroyed()){viewer.resize();viewer.scene.requestRender();}};
   window.addEventListener('resize',resize);
+  if(window.__bspmGlobeResizeObserver)window.__bspmGlobeResizeObserver.disconnect();
+  if(window.ResizeObserver){window.__bspmGlobeResizeObserver=new ResizeObserver(()=>resize());window.__bspmGlobeResizeObserver.observe(host);}
+  [0,250,750,1500].forEach(delay=>setTimeout(resize,delay));
   setTimeout(()=>{if(!viewer||viewer.isDestroyed())return;const gl=viewer.scene.canvas.getContext('webgl2')||viewer.scene.canvas.getContext('webgl');const badge=$('globeBoot');if(!gl){badge.textContent='WebGL is unavailable on this browser/device.';badge.style.background='#5a171c';return;}badge.textContent='Earth renderer active · loading map imagery…';badge.style.background='#12452f';},800);
  }catch(e){console.error('Atlas globe startup failed',e);host.innerHTML='<div style="padding:24px;color:#fff">Earth engine startup error: '+esc(e.message)+'. Refresh to retry.</div>';$('lastUpdated').textContent='Globe startup error: '+e.message;}
 }
