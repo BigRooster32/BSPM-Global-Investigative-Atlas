@@ -495,11 +495,11 @@ function renderLiveFeedHealth(history){
  if(!latest){summary.textContent='Awaiting first refresh';details.textContent='No refresh history in this browser yet.';return}
  const good=latest.results.filter(x=>x.status==='OK').length;
  summary.textContent=good+' / '+latest.results.length+' feeds responded · '+new Date(latest.completedAt).toLocaleString();
- details.textContent=latest.results.map(x=>(x.status==='OK'?'✓ ':'✕ ')+x.feed+' · '+x.status+' · '+x.durationMs+' ms'+(x.error?' · '+x.error:'')).join('\\n')+'\\n\\nHistory: '+history.length+' refresh cycle(s) stored locally.';
+ details.textContent=latest.results.map(x=>(x.status==='OK'?'✓ ':'✕ ')+x.feed+' · '+x.status+' · '+x.durationMs+' ms'+(x.error?' · '+x.error:'')).join('\n')+'\n\nHistory: '+history.length+' refresh cycle(s) stored locally.';
 }
 function loadLiveFeedHealthHistory(){try{const saved=JSON.parse(localStorage.getItem(BSPM_FEED_HISTORY_KEY)||'[]');return Array.isArray(saved)?saved.slice(0,20):[]}catch(e){return []}}
 async function refreshCore(){
- const tasks=[['USGS earthquakes',loadQuakes],['NWS weather alerts',loadAlerts],['Global hazards',loadGlobalHazards],['Space weather',loadSpace]];
+ const tasks=[['USGS earthquakes',loadQuakes],['NWS weather alerts',loadAlerts],['Global hazards',loadGlobalHazards],['Space weather',loadSpace],['Ocean conditions',ocean]];
  const startedAt=new Date().toISOString();
  const results=await Promise.all(tasks.map(async([feed,fn])=>{
   const start=performance.now();
