@@ -269,8 +269,12 @@ async function runAtlasSelfTest(){
  add('Named imagery layers',namedLayers.length===layers.length&&layers.length>0,namedLayers.map(l=>l.providerLabel).join(' → ')||'No named imagery layers');
  const layerNames=layers.map(l=>l.providerLabel);
  const satelliteStack=layerNames.includes('Esri satellite imagery');
- const stackOk=satelliteStack?(layerNames.includes('OpenStreetMap street tiles')&&layerNames.includes('Esri reference labels')):(layerNames.length===1&&/^Basemap (street|topo)$/.test(layerNames[0]||''));
- add('Basemap layer stack',stackOk,satelliteStack?'Satellite stack: '+layerNames.join(' → '):'Single basemap stack: '+layerNames.join(' → '));
+ const streetIndex=layerNames.indexOf('OpenStreetMap street tiles'),satelliteIndex=layerNames.indexOf('Esri satellite imagery'),labelsIndex=layerNames.indexOf('Esri reference labels');
+ const satelliteOrderOk=streetIndex>=0&&streetIndex<satelliteIndex&&satelliteIndex<labelsIndex;
+ const satelliteVisibleOk=[streetIndex,satelliteIndex,labelsIndex].every(i=>i>=0&&layers[i].show&&Number(layers[i].alpha)>0);
+ const singleBasemapOk=layers.length===1&&/^Basemap (street|topo)$/.test(layerNames[0]||'')&&layers[0].show&&Number(layers[0].alpha)>0;
+ const stackOk=satelliteStack?satelliteOrderOk&&satelliteVisibleOk:singleBasemapOk;
+ add('Basemap layer stack',stackOk,satelliteStack?'Order '+(satelliteOrderOk?'correct':'incorrect')+' · all three visible '+(satelliteVisibleOk?'yes':'no')+' · '+layerNames.join(' → '):'Single visible basemap '+(singleBasemapOk?'correct':'incorrect')+' · '+layerNames.join(' → '));
  add('Visible imagery providers',visibleImagery.length>0&&providerReady.length>0,visibleImagery.length+' visible layer(s) · '+providerReady.length+' not reporting provider-not-ready');
  add('Browser storage',!!window.localStorage,'localStorage '+(window.localStorage?'available':'unavailable'));
  add('IndexedDB',!!window.indexedDB,window.indexedDB?'Available':'Unavailable');
