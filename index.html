@@ -18,10 +18,20 @@ header{height:82px;background:rgba(7,15,27,.62)!important}
 .brand-poster-banner{position:relative;z-index:2;display:flex;justify-content:center;align-items:center;min-height:190px;padding:12px 18px;background:rgba(3,8,18,.28);border-bottom:1px solid rgba(216,181,107,.45)}
 .brand-poster-banner img{display:block;width:auto;max-width:min(100%,520px);height:166px;object-fit:contain;object-position:center;filter:drop-shadow(0 5px 16px rgba(0,0,0,.75))}
 @media(max-width:600px){.brand-poster-banner{min-height:142px;padding:8px}.brand-poster-banner img{height:124px;max-width:100%}}
+
+/* BSPM artwork is the actual app wallpaper, not a header/banner graphic. */
+body{background:#050b14!important;isolation:isolate}
+.brand-backdrop{position:fixed!important;inset:0!important;z-index:-1!important;pointer-events:none!important;background:url('assets/images/bspm-background.png') center center/cover no-repeat!important;opacity:.58!important}
+header{background:rgba(5,11,20,.48)!important}
+aside{background:rgba(5,11,20,.38)!important}
+main{background:transparent!important}
+.panel{background:linear-gradient(145deg,rgba(15,27,44,.66),rgba(8,17,30,.64))!important;backdrop-filter:blur(2px)}
+.metric,.item,.globe-intel,.layer-detail,.notice{background-color:rgba(7,17,30,.68)!important}
+button,input,select,textarea{background-color:rgba(7,17,30,.78)}
+.brand-poster-banner,.brand-poster-banner img{display:none!important}
 </style></head><body>
 <div class="brand-backdrop" aria-hidden="true"></div>
-<header><div class="brand-lockup"><img class="brand-logo" src="assets/images/bspm-background.png" alt="Black Sheep Patriot Media logo"><div class="brand-copy"><div class="brand">BLACK SHEEP <span>PATRIOT MEDIA</span></div><div class="tag">GLOBAL INVESTIGATIVE ATLAS · STURDY WE UP</div></div></div><div class="status" id="clock">Connecting…</div></header>
-<div class="brand-poster-banner"><img src="assets/images/bspm-background.png" alt="Black Sheep Patriot Media — Sturdy We UP poster"></div>
+<header><div class="brand-lockup"><div class="brand-copy"><div class="brand">BLACK SHEEP <span>PATRIOT MEDIA</span></div><div class="tag">GLOBAL INVESTIGATIVE ATLAS · STURDY WE UP</div></div></div><div class="status" id="clock">Connecting…</div></header>
 <div id="priorityAlert" role="alert"></div>
 <div class="layout"><aside><div class="nav-tools"><label for="navSearch" class="muted">Find a section</label><input id="navSearch" type="search" aria-label="Search Atlas workspaces" aria-describedby="navSearchStatus" aria-keyshortcuts="/" placeholder="Search Atlas…" autocomplete="off"><small id="navSearchStatus" class="muted" role="status" aria-live="polite" aria-atomic="true">13 destinations · choose a workspace · press / to search</small></div><nav class="nav" id="nav" aria-label="Atlas workspaces">
 <div class="nav-group"><div class="nav-group-title">EXPLORE THE WORLD</div><button class="active" data-page="globe" data-search="earth command globe map world">◉ Earth command</button><button data-page="weather" data-search="weather forecast climate conditions">☁ Weather & forecasts</button><button data-page="hazards" data-search="hazards disasters earthquakes volcano floods fires">⚠ Hazards & disasters</button><button data-page="ocean" data-search="ocean sea marine currents">≈ Oceans & seas</button><button data-page="space" data-search="space orbit satellites solar">✦ Space & orbit</button></div>
