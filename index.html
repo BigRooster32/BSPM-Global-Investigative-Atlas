@@ -249,7 +249,7 @@ async function runAtlasSelfTest(){
  tileProbes.forEach(p=>add('Tile image probe: '+p.provider,p.status==='loaded'&&p.width>0&&p.height>0,p.status+' · '+p.width+'×'+p.height+' · '+p.message));
  const selectedBasemap=window.__bspmSelectedBasemap||'satellite';
  const expectedBasemapLayers=selectedBasemap==='satellite'?['OpenStreetMap street tiles','Esri satellite imagery','Esri reference labels']:['Basemap '+selectedBasemap];
- const actualBasemapLayers=viewer?.imageryLayers?Array.from({length:viewer.imageryLayers.length},(_,i)=>viewer.imageryLayers.get(i)?.imageryProvider?.__bspmProviderLabel||viewer.imageryLayers.get(i)?.imageryProvider?.credit?.text||'unnamed layer'):[];
+ const actualBasemapLayers=viewer?.imageryLayers?Array.from({length:viewer.imageryLayers.length},(_,i)=>viewer.imageryLayers.get(i)?.imageryProvider?.__bspmLabel||viewer.imageryLayers.get(i)?.imageryProvider?.credit?.text||'unnamed layer'):[];
  add('Selected basemap state',!!viewer&&!!window.__bspmSelectedBasemap,'Selected: '+selectedBasemap+' · rendered layers: '+actualBasemapLayers.join(' | '));
  add('Basemap layer composition',!!viewer&&expectedBasemapLayers.every(label=>actualBasemapLayers.some(actual=>String(actual).includes(label))), 'Expected: '+expectedBasemapLayers.join(' | ')+' · observed: '+actualBasemapLayers.join(' | '));
  const required=['globe','lastUpdated','layerDetail','layerReliability','runAtlasSelfTest','atlasSelfTestOutput'];
