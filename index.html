@@ -111,6 +111,7 @@ window.__bspmImageryErrors=window.__bspmImageryErrors||[];
 window.__bspmTileTelemetry=window.__bspmTileTelemetry||{samples:0,pending:null,lastPending:null,lastChangeAt:null,settledAt:null,renderFrames:0,lastRenderAt:null};
 window.__bspmWebGLContextEvents=window.__bspmWebGLContextEvents||[];
 function trackImageryProvider(provider,label){
+ if(provider)provider.__bspmLabel=label;
  const event=provider?.errorEvent;
  if(event?.addEventListener)event.addEventListener(error=>{
   window.__bspmImageryErrors.push({provider:label,message:String(error?.message||error?.error?.message||'Imagery tile request failed'),tile:{x:error?.x??null,y:error?.y??null,level:error?.level??null},timesRetried:error?.timesRetried??null,at:new Date().toISOString()});
@@ -259,7 +260,7 @@ async function runAtlasSelfTest(){
  add('3D globe visibility',!!viewer?.scene?.globe?.show,viewer?.scene?.globe?.show?'Globe rendering enabled':'Globe hidden or scene unavailable');
  const layerCount=viewer?.imageryLayers?.length??0;
  add('Imagery layers',layerCount>0,'Configured imagery layers: '+layerCount);
- const layers=viewer?.imageryLayers?Array.from({length:viewer.imageryLayers.length},(_,i)=>{const l=viewer.imageryLayers.get(i),p=l.imageryProvider;return {index:i,show:!!l.show,alpha:l.alpha,provider:p?.constructor?.name||'unknown',providerReady:p?.ready??null,tilingScheme:p?.tilingScheme?.constructor?.name||null}}):[];
+ const layers=viewer?.imageryLayers?Array.from({length:viewer.imageryLayers.length},(_,i)=>{const l=viewer.imageryLayers.get(i),p=l.imageryProvider;return {index:i,show:!!l.show,alpha:l.alpha,provider:p?.constructor?.name||'unknown',providerLabel:p?.__bspmLabel||'unlabelled provider',providerReady:p?.ready??null,tilingScheme:p?.tilingScheme?.constructor?.name||null}}):[];
  const visibleImagery=layers.filter(l=>l.show&&Number(l.alpha)>0);
  const providerReady=visibleImagery.filter(l=>l.providerReady!==false);
  add('Visible imagery providers',visibleImagery.length>0&&providerReady.length>0,visibleImagery.length+' visible layer(s) · '+providerReady.length+' not reporting provider-not-ready');
