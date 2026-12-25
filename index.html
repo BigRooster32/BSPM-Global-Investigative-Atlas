@@ -347,8 +347,9 @@ function runAtlasLaunchAudit(){
  pages.forEach(name=>{const el=$('page-'+name);check('Navigation',name,!!el,el?'Page section mounted':'Missing page section')});
  const controls=['globe','runAtlasSelfTest','runAtlasLaunchAudit','layerReliability','feedHealthList','geoTimeline','caseNetworkGraph','srcList','finTimelineList','publicQueueList','usaAwardResults','usaGrantResults','corpList','correlationResults','evLedger','countryProfileResult','reliabilitySummary','workspaceBackupCreate','workspaceBackupChoose','workspaceBackupFile','workspaceBackupStatus','workspaceBackupConfirm','workspaceBackupCancel','caseDataAudit','caseDataAuditExport','caseDataAuditResult'];
  controls.forEach(id=>{const el=$(id);check('Interface',id,!!el,el?'Required interface element found':'Element missing')});
- const core=['initGlobe','renderActiveAtlasLayers','activateAtlasLayer','runReliabilityChecks','loadQuakes','loadAlerts','loadGlobalHazards','loadSpace','buildCountryProfile','runGlobalCorrelation','renderInvestigationCases','renderCaseNetworkGraph','renderSourceNetwork','renderFinancialTimeline','renderPublicRecordQueue','renderEvidenceAssessment','workspaceBackupReadArchive','workspaceBackupCreate','workspaceBackupIdentity','workspaceBackupPreview','workspaceBackupApply','runCaseDataIntegrityAudit'];
+ const core=['initGlobe','renderActiveAtlasLayers','activateAtlasLayer','runReliabilityChecks','loadQuakes','loadAlerts','loadGlobalHazards','loadSpace','buildCountryProfile','runGlobalCorrelation','renderInvestigationCases','renderCaseNetworkGraph','renderSourceNetwork','renderFinancialTimeline','renderPublicRecordQueue','renderEvidenceAssessment','workspaceBackupReadArchive','workspaceBackupCreate','workspaceBackupIdentity','workspaceBackupMergeValue','workspaceBackupLogicSelfTest','workspaceBackupPreview','workspaceBackupApply','runCaseDataIntegrityAudit'];
  core.forEach(name=>{const ok=typeof window[name]==='function';check('Core logic',name,ok,ok?'Global function available':'Function unavailable on window')});
+ const backupLogic=workspaceBackupLogicSelfTest();check('Backup recovery','Merge-only restore simulation',backupLogic.passed,backupLogic.checksPassed+'/'+backupLogic.total+' synthetic merge checks passed; no browser data changed');
  let storageOK=false,storageDetail='Unavailable';
  try{const key='__bspm_launch_audit_probe__';localStorage.setItem(key,'ok');storageOK=localStorage.getItem(key)==='ok';localStorage.removeItem(key);storageDetail='Temporary write/read/remove succeeded'}catch(e){storageDetail=e.message}
  check('Browser capability','Local storage read/write',storageOK,storageDetail);
@@ -1058,6 +1059,26 @@ async function workspaceBackupCreate(){
  }catch(e){host.textContent='Backup could not be completed: '+e.message}
 }
 function workspaceBackupIdentity(x){if(x&&typeof x==='object'){for(const k of ['id','key','archiveKey','awardId','sourceUrl'])if(x[k]!==undefined&&x[k]!==null&&String(x[k]))return k+':'+String(x[k]);}return 'json:'+JSON.stringify(x)}
+function workspaceBackupMergeValue(current,incoming){
+ if(current===null)return {action:'add',value:incoming,added:0};
+ let currentValue,incomingValue;try{currentValue=JSON.parse(current);incomingValue=JSON.parse(incoming)}catch(e){return {action:'skip',value:null,added:0}}
+ if(!Array.isArray(currentValue)||!Array.isArray(incomingValue))return {action:'skip',value:null,added:0};
+ const merged=currentValue.slice(),seen=new Set(merged.map(workspaceBackupIdentity));let added=0;
+ for(const record of incomingValue){const identity=workspaceBackupIdentity(record);if(!seen.has(identity)){seen.add(identity);merged.push(record);added++}}
+ return added?{action:'merge',value:JSON.stringify(merged),added}:{action:'skip',value:null,added:0};
+}
+function workspaceBackupLogicSelfTest(){
+ const live=JSON.stringify([{id:'keep',value:'live'}]),incoming=JSON.stringify([{id:'add',value:'backup'},{id:'keep',value:'stale'},{id:'add',value:'duplicate'}]);
+ const merged=workspaceBackupMergeValue(live,incoming),scalar=workspaceBackupMergeValue('live setting','backup setting'),missing=workspaceBackupMergeValue(null,'new setting'),duplicate=workspaceBackupMergeValue(live,JSON.stringify([{id:'keep',value:'old'}]));
+ const values=merged.action==='merge'?JSON.parse(merged.value):[];
+ const checks=[
+  merged.action==='merge'&&merged.added===1&&values.length===2&&values[0].value==='live'&&values[1].id==='add',
+  scalar.action==='skip'&&scalar.value===null,
+  missing.action==='add'&&missing.value==='new setting',
+  duplicate.action==='skip'
+ ];
+ return {passed:checks.every(Boolean),checksPassed:checks.filter(Boolean).length,total:checks.length};
+}
 async function workspaceBackupPreview(file){
  const host=$('workspaceBackupStatus');host.textContent='Reading and checking backup…';
  try{
@@ -1092,13 +1113,10 @@ async function workspaceBackupApply(){
  try{
   let localKeysWritten=0,arrayItemsMerged=0,localEntriesSkipped=0;
   for(const item of plan.localPlan){
-   const incoming=item.backupValue!==undefined?item.backupValue:item.value,current=localStorage.getItem(item.key);
-   if(current===null){localStorage.setItem(item.key,incoming);localKeysWritten++;continue}
-   let currentValue,incomingValue;try{currentValue=JSON.parse(current);incomingValue=JSON.parse(incoming)}catch(e){localEntriesSkipped++;continue}
-   if(!Array.isArray(currentValue)||!Array.isArray(incomingValue)){localEntriesSkipped++;continue}
-   const seen=new Set(currentValue.map(workspaceBackupIdentity));let addedCount=0;
-   for(const record of incomingValue){const identity=workspaceBackupIdentity(record);if(!seen.has(identity)){seen.add(identity);currentValue.push(record);addedCount++}}
-   if(addedCount){localStorage.setItem(item.key,JSON.stringify(currentValue));arrayItemsMerged+=addedCount}else localEntriesSkipped++;
+   const incoming=item.backupValue!==undefined?item.backupValue:item.value,current=localStorage.getItem(item.key),merged=workspaceBackupMergeValue(current,incoming);
+   if(merged.action==='add'){localStorage.setItem(item.key,merged.value);localKeysWritten++}
+   else if(merged.action==='merge'){localStorage.setItem(item.key,merged.value);arrayItemsMerged+=merged.added}
+   else localEntriesSkipped++;
   }
   const db=geoArchiveDB&&!geoArchiveDB.closed?geoArchiveDB:await geoArchiveOpen();
   const added=await new Promise((resolve,reject)=>{
