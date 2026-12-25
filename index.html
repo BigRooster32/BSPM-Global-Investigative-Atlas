@@ -548,7 +548,15 @@ function renderLiveFeedHealth(history){
  if(!latest){summary.textContent='Awaiting first refresh';details.textContent='No refresh history in this browser yet.';return}
  const good=latest.results.filter(x=>x.status==='OK').length;
  summary.textContent=good+' / '+latest.results.length+' feeds responded · '+new Date(latest.completedAt).toLocaleString();
- details.textContent=latest.results.map(x=>(x.status==='OK'?'✓ ':'✕ ')+x.feed+' · '+x.status+' · '+x.durationMs+' ms'+(x.error?' · '+x.error:'')).join('\n')+'\n\nHistory: '+history.length+' refresh cycle(s) stored locally.';
+ const feedNames=['USGS earthquakes','NWS weather alerts','Global hazards','NASA Earth observations','Space weather','Ocean conditions'];
+ const freshness=feedNames.map(name=>{
+  const success=history.find(cycle=>(cycle.results||[]).some(result=>result.feed===name&&result.status==='OK'));
+  const failed=latest.results.find(result=>result.feed===name&&result.status!=='OK');
+  if(success)return name+' · last successful check '+new Date(success.completedAt).toLocaleString();
+  return name+' · '+(failed?'latest check failed: '+(failed.error||'provider did not respond'):'not checked in retained history');
+ });
+ const latestResults=latest.results.map(x=>(x.status==='OK'?'✓ ':'✕ ')+x.feed+' · '+x.status+' · '+x.durationMs+' ms'+(x.error?' · '+x.error:''));
+ details.textContent=latestResults.join('\\n')+'\\n\\nLAST SUCCESSFUL CHECK BY FEED\\n'+freshness.join('\\n')+'\\n\\nHistory: '+history.length+' refresh cycle(s) stored locally. Times indicate successful browser checks, not the age of the underlying observations.';
 }
 function loadLiveFeedHealthHistory(){try{const saved=JSON.parse(localStorage.getItem(BSPM_FEED_HISTORY_KEY)||'[]');return Array.isArray(saved)?saved.slice(0,20):[]}catch(e){return []}}
 async function refreshCore(){
