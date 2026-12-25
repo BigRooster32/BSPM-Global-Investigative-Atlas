@@ -19,15 +19,18 @@ header{height:82px;background:rgba(7,15,27,.62)!important}
 .brand-poster-banner img{display:block;width:auto;max-width:min(100%,520px);height:166px;object-fit:contain;object-position:center;filter:drop-shadow(0 5px 16px rgba(0,0,0,.75))}
 @media(max-width:600px){.brand-poster-banner{min-height:142px;padding:8px}.brand-poster-banner img{height:124px;max-width:100%}}
 
-/* BSPM artwork is the actual app wallpaper, not a header/banner graphic. */
-body{background:#050b14!important;isolation:isolate}
-.brand-backdrop{position:fixed!important;inset:0!important;z-index:-1!important;pointer-events:none!important;background:url('assets/images/bspm-background.png') center center/cover no-repeat!important;opacity:.58!important}
-header{background:rgba(5,11,20,.48)!important}
-aside{background:rgba(5,11,20,.38)!important}
+/* BSPM artwork is the actual full-screen app wallpaper. Use a body pseudo-layer
+   above the body paint layer and below every app section; avoid negative z-index. */
+body{background:#050b14!important;isolation:isolate;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:linear-gradient(rgba(3,8,18,.20),rgba(3,8,18,.34)),url('assets/images/bspm-background.png') center center/cover no-repeat;opacity:1}
+body > :not(.brand-backdrop){position:relative;z-index:1}
+.brand-backdrop{display:none!important}
+header{background:rgba(5,11,20,.34)!important}
+aside{background:rgba(5,11,20,.30)!important}
 main{background:transparent!important}
-.panel{background:linear-gradient(145deg,rgba(15,27,44,.66),rgba(8,17,30,.64))!important;backdrop-filter:blur(2px)}
-.metric,.item,.globe-intel,.layer-detail,.notice{background-color:rgba(7,17,30,.68)!important}
-button,input,select,textarea{background-color:rgba(7,17,30,.78)}
+.panel{background:linear-gradient(145deg,rgba(15,27,44,.58),rgba(8,17,30,.56))!important;backdrop-filter:blur(2px)}
+.metric,.item,.globe-intel,.layer-detail,.notice{background-color:rgba(7,17,30,.58)!important}
+button,input,select,textarea{background-color:rgba(7,17,30,.72)}
 .brand-poster-banner,.brand-poster-banner img{display:none!important}
 </style></head><body>
 <div class="brand-backdrop" aria-hidden="true"></div>
