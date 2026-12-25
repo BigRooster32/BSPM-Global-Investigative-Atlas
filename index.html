@@ -183,6 +183,16 @@ function initGlobe(){
  }catch(e){console.error('Atlas globe startup failed',e);host.innerHTML='<div style="padding:24px;color:#fff">Earth engine startup error: '+esc(e.message)+'. Refresh to retry.</div>';$('lastUpdated').textContent='Globe startup error: '+e.message;}
 }
 
+function probeAtlasTile(label,url,timeoutMs=8000){
+ return new Promise(resolve=>{
+  const img=new Image();let settled=false;
+  const finish=result=>{if(settled)return;settled=true;clearTimeout(timer);img.onload=img.onerror=null;resolve({provider:label,...result,url})};
+  const timer=setTimeout(()=>finish({status:'timeout',width:0,height:0,message:'Image request timed out after '+timeoutMs+'ms'}),timeoutMs);
+  img.onload=()=>finish({status:'loaded',width:img.naturalWidth,height:img.naturalHeight,message:'Image decoded successfully'});
+  img.onerror=()=>finish({status:'error',width:0,height:0,message:'Browser could not load or decode this image'});
+  img.referrerPolicy='no-referrer';img.src=url;
+ });
+}
 async function runAtlasSelfTest(){
  const runButton=$('runAtlasSelfTest');
  if(runButton)runButton.disabled=true;
@@ -190,6 +200,12 @@ async function runAtlasSelfTest(){
  try{viewer?.scene?.requestRender?.();await new Promise(resolve=>setTimeout(resolve,1500));}catch(e){}
  const checks=[];
  const add=(name,ok,detail)=>checks.push({name,status:ok?'PASS':'CHECK',detail:String(detail)});
+ const tileProbes=await Promise.all([
+  probeAtlasTile('OpenStreetMap street tiles','https://tile.openstreetmap.org/2/1/1.png'),
+  probeAtlasTile('Esri World Imagery','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/2/1/1'),
+  probeAtlasTile('Esri reference labels','https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/2/1/1')
+ ]);
+ tileProbes.forEach(p=>add('Tile image probe: '+p.provider,p.status==='loaded'&&p.width>0&&p.height>0,p.status+' · '+p.width+'×'+p.height+' · '+p.message));
  const required=['globe','lastUpdated','layerDetail','layerReliability','runAtlasSelfTest','atlasSelfTestOutput'];
  required.forEach(id=>add('Interface mount: '+id,!!$(id),$(id)?'Element exists':'Required element missing'));
  add('Cesium engine',!!window.Cesium,window.Cesium?'Cesium '+(Cesium.VERSION||'loaded'):'Cesium global unavailable');
@@ -214,7 +230,7 @@ async function runAtlasSelfTest(){
  add('Cesium render frames',Number(tileTelemetry.renderFrames||0)>0,'Frames observed: '+(tileTelemetry.renderFrames||0)+' · last render: '+(tileTelemetry.lastRenderAt||'not observed'));
  const faults=(window.__bspmAtlasFaults||[]).slice(-12);
  add('Captured browser errors',faults.length===0,faults.length+' error/rejection event(s) captured since load');
- const report={generatedAt:new Date().toISOString(),page:location.href,checks,viewer:{sceneMode:viewer?.scene?.mode??null,canvasWidth:canvas?.width??null,canvasHeight:canvas?.height??null,cameraHeight:viewer?.camera?.positionCartographic?.height??null,globeTilesLoaded:globeTilesLoaded,tileTelemetry:{samples:tileTelemetry.samples||0,pending:tileTelemetry.pending??null,lastPending:tileTelemetry.lastPending??null,lastChangeAt:tileTelemetry.lastChangeAt??null,settledAt:tileTelemetry.settledAt??null,renderFrames:tileTelemetry.renderFrames||0,lastRenderAt:tileTelemetry.lastRenderAt??null},imageryLayers:layers},capturedErrors:faults,imageryErrors:tileErrors,limitations:['WebGL availability and render frames do not prove visible Earth pixels.','A zero tile queue can occur before imagery requests begin; inspect sample count and timestamps.','A reachable tile endpoint does not prove that all map imagery rendered.','This report is generated locally in this browser.']};
+ const report={generatedAt:new Date().toISOString(),page:location.href,checks,viewer:{sceneMode:viewer?.scene?.mode??null,canvasWidth:canvas?.width??null,canvasHeight:canvas?.height??null,cameraHeight:viewer?.camera?.positionCartographic?.height??null,globeTilesLoaded:globeTilesLoaded,tileTelemetry:{samples:tileTelemetry.samples||0,pending:tileTelemetry.pending??null,lastPending:tileTelemetry.lastPending??null,lastChangeAt:tileTelemetry.lastChangeAt??null,settledAt:tileTelemetry.settledAt??null,renderFrames:tileTelemetry.renderFrames||0,lastRenderAt:tileTelemetry.lastRenderAt??null},imageryLayers:layers},capturedErrors:faults,imageryErrors:tileErrors,tileImageProbes:tileProbes,limitations:['Tile image probes verify browser retrieval and image decoding for one sample tile per provider, not global coverage.','Successful sample tile decoding does not prove Cesium drew those tiles on the globe.','WebGL availability and render frames do not prove visible Earth pixels.','A zero tile queue can occur before imagery requests begin; inspect sample count and timestamps.','This report is generated locally in this browser.']};
  const passed=checks.filter(x=>x.status==='PASS').length,review=checks.length-passed;
  $('atlasSelfTestSummary').textContent=passed+'/'+checks.length+' checks passed · '+review+' need review · '+faults.length+' browser error(s) captured. Copy or share the report if the globe remains black.';
  $('atlasSelfTestOutput').value=JSON.stringify(report,null,2);
