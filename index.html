@@ -259,7 +259,10 @@ async function runAtlasSelfTest(){
  add('3D globe visibility',!!viewer?.scene?.globe?.show,viewer?.scene?.globe?.show?'Globe rendering enabled':'Globe hidden or scene unavailable');
  const layerCount=viewer?.imageryLayers?.length??0;
  add('Imagery layers',layerCount>0,'Configured imagery layers: '+layerCount);
- const layers=viewer?.imageryLayers?Array.from({length:viewer.imageryLayers.length},(_,i)=>{const l=viewer.imageryLayers.get(i);return {index:i,show:!!l.show,alpha:l.alpha,provider:l.imageryProvider?.constructor?.name||'unknown'}}):[];
+ const layers=viewer?.imageryLayers?Array.from({length:viewer.imageryLayers.length},(_,i)=>{const l=viewer.imageryLayers.get(i),p=l.imageryProvider;return {index:i,show:!!l.show,alpha:l.alpha,provider:p?.constructor?.name||'unknown',providerReady:p?.ready??null,tilingScheme:p?.tilingScheme?.constructor?.name||null}}):[];
+ const visibleImagery=layers.filter(l=>l.show&&Number(l.alpha)>0);
+ const providerReady=visibleImagery.filter(l=>l.providerReady!==false);
+ add('Visible imagery providers',visibleImagery.length>0&&providerReady.length>0,visibleImagery.length+' visible layer(s) · '+providerReady.length+' not reporting provider-not-ready');
  add('Browser storage',!!window.localStorage,'localStorage '+(window.localStorage?'available':'unavailable'));
  add('IndexedDB',!!window.indexedDB,window.indexedDB?'Available':'Unavailable');
  add('Canvas dimensions',!!canvas&&canvas.width>0&&canvas.height>0,canvas?canvas.width+' × '+canvas.height:'No Cesium canvas found');
