@@ -347,9 +347,9 @@ function runAtlasLaunchAudit(){
  pages.forEach(name=>{const el=$('page-'+name);check('Navigation',name,!!el,el?'Page section mounted':'Missing page section')});
  const controls=['globe','runAtlasSelfTest','runAtlasLaunchAudit','layerReliability','feedHealthList','geoTimeline','caseNetworkGraph','srcList','finTimelineList','publicQueueList','usaAwardResults','usaGrantResults','corpList','correlationResults','evLedger','countryProfileResult','reliabilitySummary','workspaceBackupCreate','workspaceBackupChoose','workspaceBackupFile','workspaceBackupStatus','workspaceBackupConfirm','workspaceBackupCancel','caseDataAudit','caseDataAuditExport','caseDataAuditResult'];
  controls.forEach(id=>{const el=$(id);check('Interface',id,!!el,el?'Required interface element found':'Element missing')});
- const core=['initGlobe','renderActiveAtlasLayers','activateAtlasLayer','runReliabilityChecks','loadQuakes','loadAlerts','loadGlobalHazards','loadSpace','buildCountryProfile','runGlobalCorrelation','renderInvestigationCases','renderCaseNetworkGraph','renderSourceNetwork','renderFinancialTimeline','renderPublicRecordQueue','renderEvidenceAssessment','workspaceBackupReadArchive','workspaceBackupCreate','workspaceBackupIdentity','workspaceBackupMergeValue','workspaceBackupLogicSelfTest','workspaceBackupPreview','workspaceBackupApply','runCaseDataIntegrityAudit'];
+ const core=['initGlobe','renderActiveAtlasLayers','activateAtlasLayer','runReliabilityChecks','loadQuakes','loadAlerts','loadGlobalHazards','loadSpace','buildCountryProfile','runGlobalCorrelation','renderInvestigationCases','renderCaseNetworkGraph','renderSourceNetwork','renderFinancialTimeline','renderPublicRecordQueue','renderEvidenceAssessment','workspaceBackupReadArchive','workspaceBackupCreate','workspaceBackupIdentity','workspaceBackupMergeValue','workspaceBackupLogicSelfTest','workspaceBackupIntegrityMetadataValid','workspaceBackupIntegritySelfTest','workspaceBackupPreview','workspaceBackupApply','runCaseDataIntegrityAudit'];
  core.forEach(name=>{const ok=typeof window[name]==='function';check('Core logic',name,ok,ok?'Global function available':'Function unavailable on window')});
- const backupLogic=workspaceBackupLogicSelfTest();check('Backup recovery','Merge-only restore simulation',backupLogic.passed,backupLogic.checksPassed+'/'+backupLogic.total+' synthetic merge checks passed; no browser data changed');
+ const backupLogic=workspaceBackupLogicSelfTest();check('Backup recovery','Merge-only restore simulation',backupLogic.passed,backupLogic.checksPassed+'/'+backupLogic.total+' synthetic merge checks passed; no browser data changed');const integrityLogic=workspaceBackupIntegritySelfTest();check('Backup recovery','Checksum metadata validation',integrityLogic.passed,integrityLogic.checksPassed+'/'+integrityLogic.total+' synthetic metadata checks passed; no browser data changed');
  let storageOK=false,storageDetail='Unavailable';
  try{const key='__bspm_launch_audit_probe__';localStorage.setItem(key,'ok');storageOK=localStorage.getItem(key)==='ok';localStorage.removeItem(key);storageDetail='Temporary write/read/remove succeeded'}catch(e){storageDetail=e.message}
  check('Browser capability','Local storage read/write',storageOK,storageDetail);
@@ -1069,6 +1069,15 @@ function workspaceBackupMergeValue(current,incoming){
  for(const record of incomingValue){const identity=workspaceBackupIdentity(record);if(!seen.has(identity)){seen.add(identity);merged.push(record);added++}}
  return added?{action:'merge',value:JSON.stringify(merged),added}:{action:'skip',value:null,added:0};
 }
+function workspaceBackupIntegrityMetadataValid(data){
+ if(!data||!Object.prototype.hasOwnProperty.call(data,'integrity'))return true;
+ return !!data.integrity&&data.integrity.algorithm==='SHA-256'&&typeof data.integrity.digest==='string'&&/^[a-f0-9]{64}$/i.test(data.integrity.digest);
+}
+function workspaceBackupIntegritySelfTest(){
+ const valid={integrity:{algorithm:'SHA-256',digest:'a'.repeat(64)}},badAlgorithm={integrity:{algorithm:'MD5',digest:'a'.repeat(64)}},badDigest={integrity:{algorithm:'SHA-256',digest:'not-a-checksum'}},legacy={format:'BSPM-Global-Investigative-Atlas-Workspace',version:1};
+ const checks=[workspaceBackupIntegrityMetadataValid(valid),!workspaceBackupIntegrityMetadataValid(badAlgorithm),!workspaceBackupIntegrityMetadataValid(badDigest),workspaceBackupIntegrityMetadataValid(legacy)];
+ return {passed:checks.every(Boolean),checksPassed:checks.filter(Boolean).length,total:checks.length};
+}
 function workspaceBackupLogicSelfTest(){
  const live=JSON.stringify([{id:'keep',value:'live'}]),incoming=JSON.stringify([{id:'add',value:'backup'},{id:'keep',value:'stale'},{id:'add',value:'duplicate'}]);
  const merged=workspaceBackupMergeValue(live,incoming),scalar=workspaceBackupMergeValue('live setting','backup setting'),missing=workspaceBackupMergeValue(null,'new setting'),duplicate=workspaceBackupMergeValue(live,JSON.stringify([{id:'keep',value:'old'}]));
@@ -1087,7 +1096,8 @@ async function workspaceBackupPreview(file){
   if(file.size>50*1024*1024)throw Error('Backup exceeds the 50 MB safety limit.');
   const data=JSON.parse(await file.text());
   if(!data||data.format!=='BSPM-Global-Investigative-Atlas-Workspace'||data.version!==1||!data.localStorage||typeof data.localStorage!=='object'||Array.isArray(data.localStorage)||!data.indexedDB||data.indexedDB.database!=='BSPM_Global_Event_Archive'||data.indexedDB.store!=='events'||!Array.isArray(data.indexedDB.records))throw Error('This is not a supported Atlas workspace backup.');
-  if(data.integrity){if(data.integrity.algorithm!=='SHA-256'||typeof data.integrity.digest!=='string'||!/^[a-f0-9]{64}$/i.test(data.integrity.digest))throw Error('Backup integrity metadata is invalid.');if(!crypto.subtle)throw Error('This browser cannot verify the backup checksum; restore was not started.');const base={...data};delete base.integrity;const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(base))),actual=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');if(actual.toLowerCase()!==data.integrity.digest.toLowerCase())throw Error('Backup checksum mismatch. The file may be damaged or modified; no data changed.');}
+  if(!workspaceBackupIntegrityMetadataValid(data))throw Error('Backup integrity metadata is invalid.');
+  if(data.integrity){if(!crypto.subtle)throw Error('This browser cannot verify the backup checksum; restore was not started.');const base={...data};delete base.integrity;const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(base))),actual=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');if(actual.toLowerCase()!==data.integrity.digest.toLowerCase())throw Error('Backup checksum mismatch. The file may be damaged or modified; no data changed.');}
   const localPlan=[];let invalidKeys=0,addedLocal=0,mergedLocal=0,skippedLocal=0;
   for(const [key,raw] of Object.entries(data.localStorage)){
    if(typeof key!=='string'||typeof raw!=='string'){invalidKeys++;continue}
