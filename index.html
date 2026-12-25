@@ -945,6 +945,16 @@ function renderAttachedEventReview(c,host){
   const title=document.createElement('b');title.textContent=event.title;row.appendChild(title);
   const meta=document.createElement('small');meta.textContent=(event.source||'Event source')+' · '+(Number.isFinite(event.time)?new Date(event.time).toLocaleString():'Date not supplied')+' · '+(event.latitude!=null&&event.longitude!=null?Number(event.latitude).toFixed(3)+', '+Number(event.longitude).toFixed(3):'Coordinates not supplied');row.appendChild(meta);
   const link=document.createElement('a');link.href=event.sourceUrl;link.target='_blank';link.rel='noopener';link.textContent='Inspect original event source ↗';row.appendChild(link);
+  const reviewLabel=document.createElement('small');reviewLabel.textContent='Event review status: ';row.appendChild(reviewLabel);
+  const reviewSelect=document.createElement('select');reviewSelect.setAttribute('aria-label','Archived event review status');
+  ['Unreviewed event','Original source inspected','Identity, date and location checked','Disputed','Excluded from case'].forEach(value=>{const option=document.createElement('option');option.value=value;option.textContent=value;reviewSelect.appendChild(option)});
+  reviewSelect.value=event.reviewStatus||'Unreviewed event';row.appendChild(reviewSelect);
+  const reviewNote=document.createElement('textarea');reviewNote.rows=2;reviewNote.placeholder='Review notes: what was checked, discrepancies, or reason for exclusion';reviewNote.value=event.reviewNote||'';reviewNote.style.width='100%';reviewNote.setAttribute('aria-label','Archived event review notes');row.appendChild(reviewNote);
+  const saveReview=document.createElement('button');saveReview.type='button';saveReview.textContent='Save event review';saveReview.onclick=()=>{
+   event.reviewStatus=reviewSelect.value;event.reviewNote=reviewNote.value.trim();event.reviewedAt=new Date().toISOString();
+   c.updatedAt=event.reviewedAt;persistInvestigationCases();renderCaseNetworkGraph();
+   saveReview.textContent='Review saved';setTimeout(()=>{saveReview.textContent='Save event review'},1400);
+  };row.appendChild(saveReview);
   const button=document.createElement('button');button.type='button';button.textContent='Prepare claim review';button.onclick=()=>{
    $('evClaim').value='Review source-reported event: '+event.title;
    $('evRole').value='Context only';$('evType').value='Official data / record';$('evStatus').value='Unreviewed lead';
