@@ -686,7 +686,13 @@ function renderLiveFeedHealth(history){
  const latestResults=latest.results.map(x=>(x.status==='OK'?'✓ ':'✕ ')+x.feed+' · '+x.status+' · '+x.durationMs+' ms'+(x.error?' · '+x.error:''));
  details.textContent=latestResults.join('\\n')+'\\n\\nLAST SUCCESSFUL CHECK BY FEED\\n'+freshness.join('\\n')+'\\n\\nHistory: '+history.length+' refresh cycle(s) stored locally. Times indicate successful browser checks, not the age of the underlying observations.';
 }
-function loadLiveFeedHealthHistory(){try{const saved=JSON.parse(localStorage.getItem(BSPM_FEED_HISTORY_KEY)||'[]');return Array.isArray(saved)?saved.slice(0,20):[]}catch(e){return []}}
+function loadLiveFeedHealthHistory(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(BSPM_FEED_HISTORY_KEY)||'[]');
+  if(!Array.isArray(saved))return [];
+  return saved.filter(cycle=>cycle&&typeof cycle==='object'&&!Array.isArray(cycle)&&typeof cycle.completedAt==='string'&&Number.isFinite(Date.parse(cycle.completedAt))&&Array.isArray(cycle.results)).slice(0,20).map(cycle=>({...cycle,results:cycle.results.filter(result=>result&&typeof result==='object'&&!Array.isArray(result)&&typeof result.feed==='string'&&['OK','ERROR'].includes(result.status)).map(result=>({...result,durationMs:Number.isFinite(Number(result.durationMs))?Math.max(0,Number(result.durationMs)):0,error:typeof result.error==='string'?result.error.slice(0,240):null}))}));
+ }catch(e){return []}
+}
 async function refreshCore(){
  const tasks=[['USGS earthquakes',loadQuakes],['NWS weather alerts',loadAlerts],['Global hazards',loadGlobalHazards],['NASA Earth observations',loadNasaEarthEvents],['Space weather',loadSpace],['Ocean conditions',ocean]];
  const startedAt=new Date().toISOString();
