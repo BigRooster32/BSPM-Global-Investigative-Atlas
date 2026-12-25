@@ -113,7 +113,7 @@ window.__bspmWebGLContextEvents=window.__bspmWebGLContextEvents||[];
 function trackImageryProvider(provider,label){
  const event=provider?.errorEvent;
  if(event?.addEventListener)event.addEventListener(error=>{
-  window.__bspmImageryErrors.push({provider:label,message:String(error?.message||error?.error?.message||'Imagery tile request failed'),timesRetried:error?.timesRetried??null,at:new Date().toISOString()});
+  window.__bspmImageryErrors.push({provider:label,message:String(error?.message||error?.error?.message||'Imagery tile request failed'),tile:{x:error?.x??null,y:error?.y??null,level:error?.level??null},timesRetried:error?.timesRetried??null,at:new Date().toISOString()});
   window.__bspmImageryErrors=window.__bspmImageryErrors.slice(-30);
  });
  return provider;
