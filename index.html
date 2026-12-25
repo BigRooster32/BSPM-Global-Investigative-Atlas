@@ -1272,7 +1272,7 @@ async function workspaceBackupApply(){
   let localKeysWritten=0,arrayItemsMerged=0,localEntriesSkipped=0;
   for(const item of plan.localPlan){
    const incoming=item.backupValue!==undefined?item.backupValue:item.value,current=localStorage.getItem(item.key),merged=workspaceBackupMergeValue(current,incoming);
-   if(merged.action==='add'||merged.action==='merge'){rollback.push({key:item.key,previous:current});localStorage.setItem(item.key,merged.value);if(merged.action==='add')localKeysWritten++;else arrayItemsMerged+=merged.added}
+   if(merged.action==='add'||merged.action==='merge'){localStorage.setItem(item.key,merged.value);rollback.push({key:item.key,previous:current,written:merged.value});if(merged.action==='add')localKeysWritten++;else arrayItemsMerged+=merged.added}
    else localEntriesSkipped++;
   }
   const db=geoArchiveDB&&!geoArchiveDB.closed?geoArchiveDB:await geoArchiveOpen();
@@ -1284,7 +1284,7 @@ async function workspaceBackupApply(){
   });
   window.__bspmPendingWorkspaceRestore=null;
   host.textContent='Restore finished. Added '+localKeysWritten+' localStorage keys; merged '+arrayItemsMerged+' array records; skipped '+localEntriesSkipped+' changed or duplicate entries; added '+added+' IndexedDB archive records. Current records were re-checked immediately before merging. Reload the Atlas page to refresh all panels from restored data.';
- }catch(e){let rollbackFailures=0;for(const item of rollback.reverse()){try{if(item.previous===null)localStorage.removeItem(item.key);else localStorage.setItem(item.key,item.previous)}catch(rollbackError){rollbackFailures++}}host.textContent='Restore stopped with an error: '+e.message+'. '+(rollbackFailures?'Rollback could not restore '+rollbackFailures+' localStorage item(s); run the integrity audit immediately.':'LocalStorage changes from this restore were rolled back where needed.')+' IndexedDB uses a single transaction, so failed archive writes are not partially committed.'}
+ }catch(e){let rollbackFailures=0,rollbackConflicts=0;for(const item of rollback.reverse()){try{if(localStorage.getItem(item.key)!==item.written){rollbackConflicts++;continue}if(item.previous===null)localStorage.removeItem(item.key);else localStorage.setItem(item.key,item.previous)}catch(rollbackError){rollbackFailures++}}host.textContent='Restore stopped with an error: '+e.message+'. '+(rollbackFailures?'Rollback could not restore '+rollbackFailures+' localStorage item(s); run the integrity audit immediately. ':'')+(rollbackConflicts?'Preserved '+rollbackConflicts+' item(s) changed by another tab or action during restore. ':'')+(!rollbackFailures&&!rollbackConflicts?'LocalStorage changes from this restore were rolled back where needed. ':'')+'IndexedDB uses a single transaction, so failed archive writes are not partially committed.'}
 }
 $('workspaceBackupCreate').onclick=workspaceBackupCreate;
 $('workspaceBackupChecksumTest').onclick=workspaceBackupChecksumSelfTest;
