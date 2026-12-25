@@ -1072,7 +1072,7 @@ async function workspaceBackupPreview(file){
    let a,b;try{a=JSON.parse(current);b=JSON.parse(raw)}catch(e){skippedLocal++;continue}
    if(Array.isArray(a)&&Array.isArray(b)){
     const seen=new Set(a.map(workspaceBackupIdentity)),extra=b.filter(x=>{const id=workspaceBackupIdentity(x);if(seen.has(id))return false;seen.add(id);return true});
-    if(extra.length){localPlan.push({key,value:JSON.stringify(a.concat(extra)),mode:'merge'});mergedLocal+=extra.length}else skippedLocal++;
+    if(extra.length){localPlan.push({key,value:JSON.stringify(a.concat(extra)),backupValue:raw,mode:'merge'});mergedLocal+=extra.length}else skippedLocal++;
    }else skippedLocal++;
   }
   const db=geoArchiveDB&&!geoArchiveDB.closed?geoArchiveDB:await geoArchiveOpen();
@@ -1090,8 +1090,16 @@ async function workspaceBackupApply(){
  const plan=window.__bspmPendingWorkspaceRestore,host=$('workspaceBackupStatus');if(!plan)return;
  const btn=$('workspaceBackupConfirm');if(btn)btn.disabled=true;host.textContent='Applying merge-only restore…';
  try{
-  let localKeysWritten=0,arrayItemsMerged=0;
-  for(const item of plan.localPlan){localStorage.setItem(item.key,item.value);if(item.mode==='add')localKeysWritten++;else arrayItemsMerged++}
+  let localKeysWritten=0,arrayItemsMerged=0,localEntriesSkipped=0;
+  for(const item of plan.localPlan){
+   const incoming=item.backupValue!==undefined?item.backupValue:item.value,current=localStorage.getItem(item.key);
+   if(current===null){localStorage.setItem(item.key,incoming);localKeysWritten++;continue}
+   let currentValue,incomingValue;try{currentValue=JSON.parse(current);incomingValue=JSON.parse(incoming)}catch(e){localEntriesSkipped++;continue}
+   if(!Array.isArray(currentValue)||!Array.isArray(incomingValue)){localEntriesSkipped++;continue}
+   const seen=new Set(currentValue.map(workspaceBackupIdentity));let addedCount=0;
+   for(const record of incomingValue){const identity=workspaceBackupIdentity(record);if(!seen.has(identity)){seen.add(identity);currentValue.push(record);addedCount++}}
+   if(addedCount){localStorage.setItem(item.key,JSON.stringify(currentValue));arrayItemsMerged+=addedCount}else localEntriesSkipped++;
+  }
   const db=geoArchiveDB&&!geoArchiveDB.closed?geoArchiveDB:await geoArchiveOpen();
   const added=await new Promise((resolve,reject)=>{
    const tx=db.transaction('events','readwrite'),store=tx.objectStore('events');let count=0;
@@ -1100,7 +1108,7 @@ async function workspaceBackupApply(){
    tx.oncomplete=()=>resolve(count);tx.onerror=()=>reject(tx.error||Error('Archive restore failed'));tx.onabort=()=>reject(tx.error||Error('Archive restore aborted'));
   });
   window.__bspmPendingWorkspaceRestore=null;
-  host.textContent='Restore finished. Added '+localKeysWritten+' localStorage keys; merged '+arrayItemsMerged+' existing arrays; added '+added+' IndexedDB archive records. Existing settings and records were not overwritten. Reload the Atlas page to refresh all panels from restored data.';
+  host.textContent='Restore finished. Added '+localKeysWritten+' localStorage keys; merged '+arrayItemsMerged+' array records; skipped '+localEntriesSkipped+' changed or duplicate entries; added '+added+' IndexedDB archive records. Current records were re-checked immediately before merging. Reload the Atlas page to refresh all panels from restored data.';
  }catch(e){host.textContent='Restore stopped with an error: '+e.message+'. Some localStorage additions may already have been applied; run the integrity audit before continuing.'}
 }
 $('workspaceBackupCreate').onclick=workspaceBackupCreate;
