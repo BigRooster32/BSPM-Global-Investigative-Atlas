@@ -1054,6 +1054,7 @@ async function workspaceBackupCreate(){
   const local={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k!==null)local[k]=localStorage.getItem(k)}
   const events=await workspaceBackupReadArchive();
   const payload={format:'BSPM-Global-Investigative-Atlas-Workspace',version:1,createdAt:new Date().toISOString(),scope:'Same-origin browser localStorage plus BSPM_Global_Event_Archive/events IndexedDB store. Browser-local only; no remote account sync.',localStorage:local,indexedDB:{database:'BSPM_Global_Event_Archive',store:'events',records:events},summary:{localStorageKeys:Object.keys(local).length,archiveRecords:events.length}};
+  try{if(!crypto.subtle)throw Error('Web Crypto unavailable');const bytes=new TextEncoder().encode(JSON.stringify(payload)),digest=await crypto.subtle.digest('SHA-256',bytes);payload.integrity={algorithm:'SHA-256',digest:Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')};}catch(e){host.textContent='Backup created without an integrity checksum because browser cryptography was unavailable.';}
   download('BSPM-Atlas-workspace-backup-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',JSON.stringify(payload,null,2),'application/json');
   host.textContent='Backup prepared: '+payload.summary.localStorageKeys+' local browser keys and '+events.length+' archived event records. Store the downloaded JSON somewhere safe. This file may contain private investigative notes and should be protected.';
  }catch(e){host.textContent='Backup could not be completed: '+e.message}
@@ -1085,6 +1086,7 @@ async function workspaceBackupPreview(file){
   if(file.size>50*1024*1024)throw Error('Backup exceeds the 50 MB safety limit.');
   const data=JSON.parse(await file.text());
   if(!data||data.format!=='BSPM-Global-Investigative-Atlas-Workspace'||data.version!==1||!data.localStorage||typeof data.localStorage!=='object'||Array.isArray(data.localStorage)||!data.indexedDB||data.indexedDB.database!=='BSPM_Global_Event_Archive'||data.indexedDB.store!=='events'||!Array.isArray(data.indexedDB.records))throw Error('This is not a supported Atlas workspace backup.');
+  if(data.integrity){if(data.integrity.algorithm!=='SHA-256'||typeof data.integrity.digest!=='string'||!/^[a-f0-9]{64}$/i.test(data.integrity.digest))throw Error('Backup integrity metadata is invalid.');if(!crypto.subtle)throw Error('This browser cannot verify the backup checksum; restore was not started.');const base={...data};delete base.integrity;const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(base))),actual=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');if(actual.toLowerCase()!==data.integrity.digest.toLowerCase())throw Error('Backup checksum mismatch. The file may be damaged or modified; no data changed.');}
   const localPlan=[];let invalidKeys=0,addedLocal=0,mergedLocal=0,skippedLocal=0;
   for(const [key,raw] of Object.entries(data.localStorage)){
    if(typeof key!=='string'||typeof raw!=='string'){invalidKeys++;continue}
