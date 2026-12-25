@@ -248,7 +248,7 @@ async function runAtlasSelfTest(){
  tileProbes.forEach(p=>add('Tile image probe: '+p.provider,p.status==='loaded'&&p.width>0&&p.height>0,p.status+' · '+p.width+'×'+p.height+' · '+p.message));
  const required=['globe','lastUpdated','layerDetail','layerReliability','runAtlasSelfTest','atlasSelfTestOutput'];
  required.forEach(id=>add('Interface mount: '+id,!!$(id),$(id)?'Element exists':'Required element missing'));
- [['satelliteView','Satellite'],['streetView','Street'],['topoView','Topographic'],['terrainView','Terrain'],['view2d','2D'],['view3d','3D'],['resetView','Reset view']].forEach(([id,label])=>{const el=$(id);add('Globe control: '+label,!!el&&typeof el.onclick==='function',!el?'Control missing':typeof el.onclick==='function'?'Click handler attached':'No click handler attached')});
+ [['satelliteView','Satellite',"setBasemap('satellite')"],['streetView','Street',"setBasemap('street')"],['topoView','Topographic',"setBasemap('topo')"],['terrainView','Terrain','enableTerrain'],['view2d','2D','morphTo2D'],['view3d','3D','morphTo3D'],['resetView','Reset view','camera.flyTo']].forEach(([id,label,expected])=>{const el=$(id),handler=typeof el?.onclick==='function'?String(el.onclick):'';const wired=!!handler&&handler.includes(expected);add('Globe control: '+label,wired,!el?'Control missing':!handler?'No click handler attached':wired?'Handler targets '+expected:'Handler does not contain expected action '+expected)});
  add('Cesium engine',!!window.Cesium,window.Cesium?'Cesium '+(Cesium.VERSION||'loaded'):'Cesium global unavailable');
  const canvas=viewer?.scene?.canvas||$('globe')?.querySelector('canvas');
  let gl=null,glError='';
