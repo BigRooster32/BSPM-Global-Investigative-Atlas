@@ -217,8 +217,8 @@ async function runAtlasSelfTest(){
  const add=(name,ok,detail)=>checks.push({name,status:ok?'PASS':'CHECK',detail:String(detail)});
  const probeOverview=atlasProbeTileXY(2),probeDetail=atlasProbeTileXY(6);
  const tileProbeSpecs=[
-  ['OpenStreetMap · view overview z2 ('+probeOverview.x+','+probeOverview.y+')','https://tile.openstreetmap.org/2/'+probeOverview.y+'/'+probeOverview.x+'.png'],
-  ['OpenStreetMap · view detail z6 ('+probeDetail.x+','+probeDetail.y+')','https://tile.openstreetmap.org/6/'+probeDetail.y+'/'+probeDetail.x+'.png'],
+  ['OpenStreetMap · view overview z2 ('+probeOverview.x+','+probeOverview.y+')','https://tile.openstreetmap.org/2/'+probeOverview.x+'/'+probeOverview.y+'.png'],
+  ['OpenStreetMap · view detail z6 ('+probeDetail.x+','+probeDetail.y+')','https://tile.openstreetmap.org/6/'+probeDetail.x+'/'+probeDetail.y+'.png'],
   ['Esri satellite · view overview z2 ('+probeOverview.x+','+probeOverview.y+')','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/2/'+probeOverview.y+'/'+probeOverview.x],
   ['Esri satellite · view detail z6 ('+probeDetail.x+','+probeDetail.y+')','https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/'+probeDetail.y+'/'+probeDetail.x],
   ['Esri labels · view overview z2 ('+probeOverview.x+','+probeOverview.y+')','https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/2/'+probeOverview.y+'/'+probeOverview.x],
