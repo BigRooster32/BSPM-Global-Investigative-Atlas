@@ -233,6 +233,7 @@ async function runAtlasSelfTest(){
  const runButton=$('runAtlasSelfTest');
  if(runButton)runButton.disabled=true;
  $('atlasSelfTestSummary').textContent='Sampling globe tile activity and render frames…';
+ try{
  try{viewer?.scene?.requestRender?.();await new Promise(resolve=>setTimeout(resolve,1500));}catch(e){}
  const checks=[];
  const add=(name,ok,detail)=>checks.push({name,status:ok?'PASS':'CHECK',detail:String(detail)});
@@ -309,8 +310,18 @@ async function runAtlasSelfTest(){
  const passed=checks.filter(x=>x.status==='PASS').length,review=checks.length-passed;
  $('atlasSelfTestSummary').textContent=passed+'/'+checks.length+' checks passed · '+review+' need review · '+faults.length+' browser error(s) captured. Copy or share the report if the globe remains black.';
  $('atlasSelfTestOutput').value=JSON.stringify(report,null,2);
- if(runButton)runButton.disabled=false;
  return report;
+ }catch(error){
+  const message=String(error?.stack||error?.message||error);
+  $('atlasSelfTestSummary').textContent='Self-test interrupted · '+String(error?.message||error);
+  const failure={generatedAt:new Date().toISOString(),page:location.href,error:message,checksCompletedBeforeFailure:'See console for details',limitations:['The self-test did not complete; this is not a passing result.','Browser image loading errors may reflect CORS, network, or decoding restrictions.']};
+  const output=$('atlasSelfTestOutput');
+  if(output)output.value=JSON.stringify(failure,null,2);
+  console.error('BSPM Atlas self-test failed',error);
+  return null;
+ }finally{
+  if(runButton)runButton.disabled=false;
+ }
 }
 
 function runAtlasLaunchAudit(){
