@@ -13,9 +13,15 @@ header{height:82px;background:rgba(7,15,27,.62)!important}
 .brand-logo{display:block;width:92px;height:62px;object-fit:contain;border-radius:7px;filter:drop-shadow(0 2px 8px rgba(0,0,0,.65))}
 .brand-copy{min-width:0}
 @media(max-width:500px){header{height:70px}.brand-logo{width:66px;height:48px}.brand-lockup{gap:8px}.brand{font-size:12px}}
+
+/* Prominent, unmistakable BSPM poster masthead */
+.brand-poster-banner{position:relative;z-index:2;display:flex;justify-content:center;align-items:center;min-height:190px;padding:12px 18px;background:rgba(3,8,18,.28);border-bottom:1px solid rgba(216,181,107,.45)}
+.brand-poster-banner img{display:block;width:auto;max-width:min(100%,520px);height:166px;object-fit:contain;object-position:center;filter:drop-shadow(0 5px 16px rgba(0,0,0,.75))}
+@media(max-width:600px){.brand-poster-banner{min-height:142px;padding:8px}.brand-poster-banner img{height:124px;max-width:100%}}
 </style></head><body>
 <div class="brand-backdrop" aria-hidden="true"></div>
 <header><div class="brand-lockup"><img class="brand-logo" src="assets/images/bspm-background.png" alt="Black Sheep Patriot Media logo"><div class="brand-copy"><div class="brand">BLACK SHEEP <span>PATRIOT MEDIA</span></div><div class="tag">GLOBAL INVESTIGATIVE ATLAS · STURDY WE UP</div></div></div><div class="status" id="clock">Connecting…</div></header>
+<div class="brand-poster-banner"><img src="assets/images/bspm-background.png" alt="Black Sheep Patriot Media — Sturdy We UP poster"></div>
 <div id="priorityAlert" role="alert"></div>
 <div class="layout"><aside><div class="nav-tools"><label for="navSearch" class="muted">Find a section</label><input id="navSearch" type="search" aria-label="Search Atlas workspaces" aria-describedby="navSearchStatus" aria-keyshortcuts="/" placeholder="Search Atlas…" autocomplete="off"><small id="navSearchStatus" class="muted" role="status" aria-live="polite" aria-atomic="true">13 destinations · choose a workspace · press / to search</small></div><nav class="nav" id="nav" aria-label="Atlas workspaces">
 <div class="nav-group"><div class="nav-group-title">EXPLORE THE WORLD</div><button class="active" data-page="globe" data-search="earth command globe map world">◉ Earth command</button><button data-page="weather" data-search="weather forecast climate conditions">☁ Weather & forecasts</button><button data-page="hazards" data-search="hazards disasters earthquakes volcano floods fires">⚠ Hazards & disasters</button><button data-page="ocean" data-search="ocean sea marine currents">≈ Oceans & seas</button><button data-page="space" data-search="space orbit satellites solar">✦ Space & orbit</button></div>
