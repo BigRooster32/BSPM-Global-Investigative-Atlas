@@ -1375,4 +1375,104 @@ async function refreshWorkspaceStorageStatus(){const out=$('workspaceStorageStat
 $('protectWorkspaceStorage')?.addEventListener('click',async()=>{const out=$('workspaceStorageStatus'),btn=$('protectWorkspaceStorage'),storage=navigator.storage;if(!storage||typeof storage.persist!=='function'){out.textContent='Persistent storage requests are not supported by this browser.';return}btn.disabled=true;out.textContent='Requesting persistent browser storage…';try{const granted=await storage.persist();await refreshWorkspaceStorageStatus();if(!granted)out.textContent='The browser did not grant persistent storage. Your data remains browser-local; export a backup now and keep regular backups.'}catch(err){out.textContent='Storage protection request failed. Export a backup and retry later.';btn.disabled=false}});
 refreshWorkspaceStorageStatus();
 
-</script></body></html>
+</script>
+<!-- BSPM GLOBE-FIRST EXPERIENCE: BEGIN -->
+<style id="bspm-globe-first-style">
+body.atlas-globe-mode .layout{display:block!important;min-height:calc(100vh - 82px)}
+body.atlas-globe-mode aside{position:fixed;z-index:80;left:0;top:82px;bottom:0;width:min(320px,88vw);overflow:auto;transform:translateX(-105%);transition:transform .22s ease;box-shadow:0 18px 50px #0009;border-right:1px solid var(--gold)}
+body.atlas-globe-mode.atlas-menu-open aside{transform:translateX(0)}
+body.atlas-globe-mode main{padding:10px clamp(10px,2vw,24px) 24px}
+body.atlas-globe-mode .topline{margin:0 0 8px;min-height:38px}
+body.atlas-globe-mode .topline>div:first-child{display:none}
+body.atlas-globe-mode .workspace-guide,body.atlas-globe-mode .atlas-start,body.atlas-globe-mode .metricrow,body.atlas-globe-mode #liveFeedHealthPanel{display:none!important}
+body.atlas-globe-mode #page-globe{display:block!important}
+body.atlas-globe-mode #page-globe>.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0}
+body.atlas-globe-mode #page-globe>.grid>.panel:first-child{width:100%;padding:10px;border-color:rgba(216,181,107,.48);background:rgba(4,12,23,.56)!important}
+body.atlas-globe-mode #page-globe>.grid>.panel:first-child>h2{display:none}
+body.atlas-globe-mode #globe{height:min(74vh,900px);min-height:480px;border:1px solid rgba(216,181,107,.38);border-radius:12px;box-shadow:0 10px 36px #0008}
+body.atlas-globe-mode .atlas-globe-tools{display:block}
+body.atlas-globe-mode .atlas-advanced-drawer,body.atlas-globe-mode .atlas-feed-drawer{margin-top:10px;border:1px solid rgba(216,181,107,.42);border-radius:10px;background:rgba(5,13,24,.9);overflow:hidden}
+body.atlas-globe-mode .atlas-advanced-drawer>summary,body.atlas-globe-mode .atlas-feed-drawer>summary{cursor:pointer;padding:12px 14px;color:var(--gold);font-weight:800;letter-spacing:.04em;list-style-position:inside}
+body.atlas-globe-mode .atlas-drawer-content{padding:10px;border-top:1px solid var(--line);display:grid;gap:10px}
+body.atlas-globe-mode .atlas-drawer-content>.panel{margin:0!important}
+.atlas-globe-toolbar{position:fixed;z-index:70;top:94px;right:16px;display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:min(580px,calc(100vw - 32px));pointer-events:none}
+.atlas-globe-toolbar button{pointer-events:auto;background:rgba(5,13,24,.88);border:1px solid rgba(216,181,107,.62);box-shadow:0 5px 18px #0007;color:#fff;padding:9px 12px;border-radius:9px;font-weight:700}
+.atlas-globe-toolbar button:hover{background:#27364a;border-color:var(--gold)}
+.atlas-globe-hint{position:fixed;z-index:60;left:16px;bottom:16px;max-width:min(470px,calc(100vw - 32px));padding:10px 13px;border:1px solid rgba(216,181,107,.55);border-radius:10px;background:rgba(5,13,24,.88);color:#eaf0f7;box-shadow:0 8px 28px #0008;font-size:12px}
+.atlas-globe-hint b{color:var(--gold)}
+.atlas-globe-help{position:fixed;inset:0;z-index:120;display:none;align-items:center;justify-content:center;padding:18px;background:#020711c9}
+.atlas-globe-help.open{display:flex}
+.atlas-globe-help-card{width:min(560px,100%);max-height:85vh;overflow:auto;background:#0c1929;border:1px solid var(--gold);border-radius:16px;padding:22px;box-shadow:0 20px 70px #000b}
+.atlas-globe-help-card h2{margin:0 0 8px;color:var(--gold)}
+.atlas-globe-help-card ol{padding-left:22px}
+.atlas-globe-help-card li{margin:10px 0}
+.atlas-globe-help-card .muted{line-height:1.55}
+.atlas-globe-menu-scrim{display:none;position:fixed;inset:82px 0 0;z-index:75;background:#0007}
+body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
+@media(max-width:700px){
+ body.atlas-globe-mode aside{top:70px}
+ .atlas-globe-toolbar{top:78px;right:8px;left:8px;justify-content:center;max-width:none}
+ .atlas-globe-toolbar button{font-size:11px;padding:8px 9px}
+ body.atlas-globe-mode #globe{height:68vh;min-height:390px}
+ .atlas-globe-hint{left:8px;right:8px;bottom:8px;max-width:none}
+}
+</style>
+<script id="bspm-globe-first-script">
+(function(){
+ if(window.__bspmGlobeFirstInstalled)return;
+ window.__bspmGlobeFirstInstalled=true;
+ const byId=id=>document.getElementById(id);
+ function install(){
+  const section=byId('page-globe'),globe=byId('globe'),layout=document.querySelector('.layout'),aside=document.querySelector('aside');
+  if(!section||!globe||!layout||!aside)return;
+  const grid=globe.closest('.grid'),globePanel=globe.closest('.panel');
+  if(grid&&globePanel&&grid.firstElementChild!==globePanel)grid.insertBefore(globePanel,grid.firstElementChild);
+  if(globePanel&&!globePanel.querySelector('.atlas-advanced-drawer')){
+   const drawer=document.createElement('details');drawer.className='atlas-advanced-drawer';
+   drawer.innerHTML='<summary>Layers, data overlays &amp; investigative tools</summary><div class="atlas-drawer-content"></div>';
+   const content=drawer.querySelector('.atlas-drawer-content');
+   let node=globe.nextElementSibling;
+   while(node){const next=node.nextElementSibling;content.appendChild(node);node=next;}
+   globePanel.appendChild(drawer);
+  }
+  if(grid&&grid.children.length>1&&!grid.querySelector('.atlas-feed-drawer')){
+   const drawer=document.createElement('details');drawer.className='atlas-feed-drawer';
+   drawer.innerHTML='<summary>Live intelligence feeds &amp; event lists</summary><div class="atlas-drawer-content"></div>';
+   const content=drawer.querySelector('.atlas-drawer-content');
+   while(grid.children.length>1)content.appendChild(grid.children[1]);
+   grid.appendChild(drawer);
+  }
+  if(!document.querySelector('.atlas-globe-toolbar')){
+   const toolbar=document.createElement('div');toolbar.className='atlas-globe-toolbar';
+   toolbar.innerHTML='<button type="button" data-atlas-menu>☰ Explore</button><button type="button" data-atlas-layers>◈ Layers &amp; tools</button><button type="button" data-atlas-find>⌕ Find a place</button><button type="button" data-atlas-help>✦ How to use this</button><button type="button" data-atlas-home>◎ Reset globe</button>';
+   document.body.appendChild(toolbar);
+   const scrim=document.createElement('div');scrim.className='atlas-globe-menu-scrim';document.body.appendChild(scrim);
+   const hint=document.createElement('div');hint.className='atlas-globe-hint';hint.innerHTML='<b>Start exploring:</b> drag to rotate · scroll to zoom · click a mapped point to inspect it. Open <b>Layers &amp; tools</b> to turn on more of the Atlas.';
+   document.body.appendChild(hint);
+   const help=document.createElement('div');help.className='atlas-globe-help';help.innerHTML='<div class="atlas-globe-help-card" role="dialog" aria-modal="true" aria-labelledby="atlasHelpTitle"><h2 id="atlasHelpTitle">Welcome to the BSPM Global Investigative Atlas</h2><p>This is a globe-first intelligence workspace. Start with the Earth, then turn on the information you need.</p><ol><li><b>Move around the Earth.</b> Drag to rotate, scroll or pinch to zoom, and click a location to capture coordinates.</li><li><b>Turn on layers.</b> Open “Layers &amp; tools” for hazards, weather, ocean, economy, defense, environment, space, public safety and research overlays.</li><li><b>Investigate carefully.</b> Open “Explore” for the specialist workspaces, cases, evidence and source reliability tools.</li><li><b>Check the source.</b> A mapped signal is a lead, not proof. Check its timestamp, original source and reliability before drawing conclusions.</li></ol><p class="muted">The Atlas is designed to help you ask better questions—not tell you what to think. Truth requires evidence, context and verification.</p><div class="row" style="justify-content:flex-end"><button type="button" data-atlas-help-close>Back to the globe</button></div></div>';
+   document.body.appendChild(help);
+  }
+  const menuBtn=document.querySelector('[data-atlas-menu]'),layersBtn=document.querySelector('[data-atlas-layers]'),findBtn=document.querySelector('[data-atlas-find]'),helpBtn=document.querySelector('[data-atlas-help]'),homeBtn=document.querySelector('[data-atlas-home]');
+  menuBtn.onclick=()=>document.body.classList.toggle('atlas-menu-open');
+  document.querySelector('.atlas-globe-menu-scrim').onclick=()=>document.body.classList.remove('atlas-menu-open');
+  layersBtn.onclick=()=>{const d=document.querySelector('.atlas-advanced-drawer');if(d){d.open=!d.open;d.scrollIntoView({behavior:'smooth',block:'nearest'});}};
+  findBtn.onclick=()=>{const input=byId('globeSearch');input?.scrollIntoView({behavior:'smooth',block:'center'});input?.focus();};
+  helpBtn.onclick=()=>document.querySelector('.atlas-globe-help').classList.add('open');
+  document.querySelector('[data-atlas-help-close]').onclick=()=>document.querySelector('.atlas-globe-help').classList.remove('open');
+  document.querySelector('.atlas-globe-help').addEventListener('click',e=>{if(e.target.classList.contains('atlas-globe-help'))e.currentTarget.classList.remove('open')});
+  homeBtn.onclick=()=>{try{if(window.viewer&&!viewer.isDestroyed())viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(-35,25,21000000)});}catch(e){}};
+  const oldPage=window.page;
+  if(typeof oldPage==='function'&&!oldPage.__atlasGlobeFirstWrapped){
+   const wrapped=function(name){oldPage(name);document.body.classList.toggle('atlas-globe-mode',name==='globe');document.body.classList.remove('atlas-menu-open');};
+   wrapped.__atlasGlobeFirstWrapped=true;window.page=wrapped;
+   document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>document.body.classList.remove('atlas-menu-open')));
+  }
+  document.body.classList.add('atlas-globe-mode');
+  const search=byId('navSearch');if(search){search.placeholder='Search tools and workspaces…';}
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(install,0),{once:true});else setTimeout(install,0);
+})();
+</script>
+<!-- BSPM GLOBE-FIRST EXPERIENCE: END -->
+
+</body></html>
