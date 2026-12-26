@@ -549,23 +549,19 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    ['02','03','04','05','F001','F002'],['06','10','F006','F007'],
    ['09','11','-1','F005','F008','F009','F010'],['07','08','F003','F004']
   ];
-   const quarterlyResponses=await Promise.all(awardGroups.map(async codes=>{
+   const fetchQuarterly=async level=>Promise.all(awardGroups.map(async codes=>{
    const filters={award_type_codes:codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]};
-   const response=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:'transactions',filters})});
-   const raw=await response.text();if(!response.ok)throw new Error('quarterly '+codes.join('/')+' HTTP '+response.status+' · '+raw.slice(0,180));
+   const response=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters})});
+   const raw=await response.text();if(!response.ok)throw new Error(level+' quarterly '+codes.join('/')+' HTTP '+response.status+' · '+raw.slice(0,180));
    const payload=JSON.parse(raw);return Array.isArray(payload.results)?payload.results:[];
   }));
-  const quarterTotals=new Map();
-  quarterlyResponses.flat().forEach(item=>{
-   const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');
-   if(!quarterTotals.has(key))quarterTotals.set(key,{time_period:item.time_period,aggregated_amount:0,total_outlays:0,hasAmount:false,hasOutlays:false});
-   const target=quarterTotals.get(key);
-   if(item.aggregated_amount!==null&&item.aggregated_amount!==undefined){target.aggregated_amount+=Number(item.aggregated_amount)||0;target.hasAmount=true}
-   if(item.total_outlays!==null&&item.total_outlays!==undefined){target.total_outlays+=Number(item.total_outlays)||0;target.hasOutlays=true}
-  });
-  const obligationRows=[...quarterTotals.values()].sort((a,b)=>String(a.time_period?.fiscal_year).localeCompare(String(b.time_period?.fiscal_year))||Number(a.time_period?.quarter)-Number(b.time_period?.quarter));
+  const [transactionGroups,awardGroupsForOutlays]=await Promise.all([fetchQuarterly('transactions'),fetchQuarterly('awards')]);
+  const combineQuarterly=(groups,field)=>{const totals=new Map();groups.flat().forEach(item=>{const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');if(!totals.has(key))totals.set(key,{time_period:item.time_period,value:0,reported:false});const target=totals.get(key);if(item[field]!==null&&item[field]!==undefined){target.value+=Number(item[field])||0;target.reported=true}});return [...totals.values()]};
+  const obligationRows=combineQuarterly(transactionGroups,'aggregated_amount');
+  const outlayRows=combineQuarterly(awardGroupsForOutlays,'total_outlays');
+  const outlayMap=new Map(outlayRows.map(item=>[String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||''),item]));
   const money=value=>value===null||value===undefined?'Not reported':Number(value).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
-  quarterRollupText=obligationRows.length?obligationRows.map(item=>'FY'+String(item.time_period?.fiscal_year||'?')+' Q'+String(item.time_period?.quarter||'?')+': transaction obligations '+(item.hasAmount?money(item.aggregated_amount):'Not reported')+' · reported outlays '+(item.hasOutlays?money(item.total_outlays):'Not reported')).join(' | '):'No quarterly transaction totals returned for this period.';
+  quarterRollupText=obligationRows.length?obligationRows.sort((a,b)=>String(a.time_period?.fiscal_year).localeCompare(String(b.time_period?.fiscal_year))||Number(a.time_period?.quarter)-Number(b.time_period?.quarter)).map(item=>{const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||''),outlay=outlayMap.get(key);return 'FY'+String(item.time_period?.fiscal_year||'?')+' Q'+String(item.time_period?.quarter||'?')+': transaction obligations '+(item.reported?money(item.value):'Not reported')+' · award-level reported outlays '+(outlay?.reported?money(outlay.value):'Not reported')}).join(' | '):'No quarterly transaction totals returned for this period.';
  }catch(rollupError){quarterRollupText='Quarterly totals partially or fully unavailable: '+String(rollupError.message||rollupError).slice(0,220)}
 
 
@@ -880,7 +876,7 @@ investigations:'Public reporting discovery · leads are not independently verifi
 evidence:'Your local evidence records · based on what you save or import'
 };
 const rows=active.map(layer=>{
-const ids=mapping[layer]||[],parts=ids.map(id=>{const r=reliabilityResults[id];const source=reliabilitySources.find(x=>x.id===id);const status=reliabilityStatus(r);return '<span class="health-pill '+status.cls+'">'+esc(names[id]||id)+': '+esc(status.label)+'</span>'+(r&&r.dataTime?'<span class="feed-details">provider time '+esc(reliabilityDate(r.dataTime))+'</span>':'')+(r&&r.message?'<span class="feed-details">'+esc(r.message)+'</span>':'')+(source?'<a href="'+esc(source.sourceUrl||source.url)+'" target="_blank" rel="noopener">source ↗</a>':'')}).join(' ');
+const ids=mapping[layer]||[],parts=ids.map(id=>{const r=reliabilityResults[id];const source=reliabilitySources.find(x=>x.id===id);const status=reliabilityStatus(r);return '<span class="health-pill '+status.cls+'">'+esc(names[id]||id)+': '+esc(status.label)+'</span>'+(r&&r.dataTime?'<span class="feed-details">provider time '+esc(reliabilityDate(r.dataTime))+'</span>':'')+(r&&r.message?'<span class="feed-details">'+esc(r.message)+'</span>':'')+(source?'&nbsp;<a href="'+esc(source.sourceUrl||source.url)+'" target="_blank" rel="noopener">source ↗</a>':'')}).join(' ');
 return '<div style="margin:7px 0"><b>'+esc(atlasLayerInfo[layer]?.title||layer)+'</b><div class="feed-details">'+esc(layerDataGuide[layer]||'Data timing and coverage vary by provider')+'</div><div class="feed-meta">'+(parts||'<span class="health-pill">Local workspace · no external feed check</span>')+'</div></div>';
 }).join('');
 $('layerReliability').innerHTML='<b>Source status for active overlays</b>'+rows+'<div class="feed-details">Reachable means a browser-readable response at the last manual check, not proof of completeness or accuracy. Provider timestamps are shown only when supplied. Not checked is not a failure.</div>';
