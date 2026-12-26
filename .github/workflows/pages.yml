@@ -956,6 +956,82 @@ jobs:
               p.write_text(html)
           print("Added primary SEC filing transaction-language review panel")
           PY
+      - name: Assemble issuer-level transaction evidence dossiers
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from datetime import datetime, timezone
+          from pathlib import Path
+          root=Path("_site/data")
+          review=json.loads((root/"sec-corporate-event-document-review-2026.json").read_text())
+          relationships=json.loads((root/"sec-subsidiary-relationships-2026.json").read_text())
+          history=json.loads((root/"sec-subsidiary-history-2026.json").read_text())
+          cross=json.loads((root/"award-sec-candidates-2026.json").read_text())
+          def norm(v):
+              return " ".join(re.sub(r"[^a-z0-9]+"," ",str(v or "").lower()).split())
+          award_by_cik={}
+          for item in cross.get("candidates",[]):
+              cik=str(item.get("cik") or "").zfill(10)
+              if cik: award_by_cik.setdefault(cik,[]).append(item)
+          rel_by_cik={}
+          for issuer in (relationships.get("issuers") or {}).values():
+              for row in issuer.get("relationships") or []:
+                  rel_by_cik.setdefault(str(row.get("parentCik") or "").zfill(10),[]).append(row)
+          dossiers=[]
+          for filing in review.get("results",[]):
+              signals=filing.get("signals") or []
+              if filing.get("documentReviewStatus")!="reviewed" or not signals: continue
+              cik=str(filing.get("cik") or "").zfill(10)
+              issuer_history=(history.get("issuers") or {}).get(cik,{})
+              changes=issuer_history.get("changes") or []
+              linked_awards=award_by_cik.get(cik,[])
+              subsidiaries=rel_by_cik.get(cik,[])
+              dossiers.append({
+                "issuer":filing.get("issuer"),"cik":cik,"form":filing.get("form"),
+                "filingDate":filing.get("filingDate"),"reportDate":filing.get("reportDate"),
+                "items":filing.get("items"),"leadType":filing.get("leadType"),
+                "filingUrl":filing.get("url"),"signals":signals,
+                "subsidiaryHistoryChanges":changes[:100],
+                "exhibit21Rows":len(subsidiaries),
+                "exactAwardRecipientNameMatches":[
+                  {"subsidiary":x.get("disclosedSubsidiaryText"),"awardId":a.get("awardId"),
+                   "recipient":a.get("recipient"),"uei":a.get("uei"),"agency":a.get("agency"),
+                   "awardUrl":a.get("awardUrl"),"matchStatus":"exact normalized name candidate only"}
+                  for x in subsidiaries for a in (x.get("exactAwardRecipientMatches") or [])
+                ][:100],
+                "issuerAwardCandidates":[{"awardId":a.get("awardId"),"recipient":a.get("recipient"),
+                  "uei":a.get("uei"),"agency":a.get("agency"),"category":a.get("category"),
+                  "awardUrl":a.get("awardUrl"),"matchType":a.get("matchType")} for a in linked_awards[:100]],
+                "assessment":"Cross-source research dossier only. Filing phrases are keyword signals; Exhibit 21 observations are issuer disclosures; subsidiary-to-award name matches and issuer award links are candidates. No UEI-to-CIK legal-entity mapping is asserted."
+              })
+          dossiers.sort(key=lambda x:(x.get("filingDate") or "",x.get("issuer") or ""),reverse=True)
+          out={"schema":"bspm-sec-transaction-dossiers-v1","status":"ok" if dossiers else "partial",
+            "generated":datetime.now(timezone.utc).isoformat(),"dossierCount":len(dossiers),
+            "primaryFilingsReviewed":int(review.get("reviewed") or 0),
+            "dossiers":dossiers[:150],
+            "limitations":["This joins bounded public filing text review, SEC Exhibit 21 disclosures, historical annual-exhibit observations and USAspending name-match candidates by issuer CIK.","No authoritative public UEI-to-CIK crosswalk was available in these source datasets; UEI is displayed as a separate award-recipient identifier, not proof of issuer identity.","First observed or no-longer-listed subsidiary names do not establish acquisition, sale, dissolution or effective date.","Read the full filing, incorporated exhibits, award record and entity registration before asserting legal identity or transaction outcome."]}
+          (root/"sec-transaction-dossiers-2026.json").write_text(json.dumps(out,separators=(",",":")))
+          print("SEC transaction dossiers:",out["status"],"dossiers:",out["dossierCount"],"primary filings reviewed:",out["primaryFilingsReviewed"])
+          PY
+      - name: Add issuer transaction evidence dossier panel
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("_site/index.html")
+          html=p.read_text()
+          marker='<!-- BSPM SEC TRANSACTION DOSSIERS -->'
+          if marker not in html:
+              block="""<!-- BSPM SEC TRANSACTION DOSSIERS -->
+          <section class="panel" id="secTransactionDossiers" style="margin-top:14px"><h4>ISSUER TRANSACTION EVIDENCE · CROSS-SOURCE DOSSIERS</h4><p class="muted">Combines primary filing-language signals, successive Exhibit 21 observations and award-recipient identifiers. This is an investigative index, not a legal conclusion or verified UEI-to-CIK identity match.</p><div id="secTransactionDossierStatus" class="muted">Loading issuer dossiers…</div><div id="secTransactionDossierRows" class="feedlist"></div></section>
+          <script>
+          (()=>{const root=document.getElementById('secTransactionDossiers');if(!root)return;const status=document.getElementById('secTransactionDossierStatus'),rows=document.getElementById('secTransactionDossierRows'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));fetch('data/sec-transaction-dossiers-2026.json?'+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(data=>{const items=data.dossiers||[];status.textContent=(data.dossierCount||0)+' issuer filing dossiers · '+(data.primaryFilingsReviewed||0)+' primary filings reviewed · generated '+(data.generated||'timestamp unavailable')+'.';rows.innerHTML=items.length?items.map(x=>{const sig=(x.signals||[]).map(s=>'<div><b>'+esc(String(s.signal||'').replace('_',' ').toUpperCase())+'</b><small>'+esc(s.excerpt)+'</small></div>').join('');const hist=(x.subsidiaryHistoryChanges||[]).slice(0,8).map(h=>'<div class="source"><span>'+esc(h.type)+' · '+esc(h.subsidiary)+' · '+esc(h.reportingPeriodEnd||h.laterPeriodEnd||'period not supplied')+'</span><a href="'+esc(h.exhibitUrl||h.laterExhibitUrl||h.priorExhibitUrl||'')+'" target="_blank" rel="noopener">Exhibit ↗</a></div>').join('');const awards=(x.exactAwardRecipientNameMatches||[]).slice(0,8).map(a=>'<div class="source"><span>'+esc(a.subsidiary)+' ↔ '+esc(a.recipient)+' · UEI '+esc(a.uei||'not supplied')+' · '+esc(a.awardId)+'</span><a href="'+esc(a.awardUrl)+'" target="_blank" rel="noopener">Award ↗</a></div>').join('');return '<div class="item"><b>'+esc(x.issuer)+' · '+esc(x.form)+' · '+esc(x.filingDate)+'</b><small>CIK '+esc(x.cik)+' · '+esc(x.items||'item not supplied')+' · '+esc(x.leadType||'')+'</small><div><a href="'+esc(x.filingUrl)+'" target="_blank" rel="noopener">Open primary SEC filing ↗</a></div>'+sig+(hist?'<small><b>Historical subsidiary observations</b></small>'+hist:'<small>No linked historical subsidiary change in the retrieved annual exhibits.</small>')+(awards?'<small><b>Exact subsidiary / award-recipient name candidates</b></small>'+awards:'<small>No exact subsidiary-to-award-recipient name candidate in the bounded award sample.</small>')+'<small>'+esc(x.assessment)+'</small></div>'}).join(''):'<div class="muted">No issuer dossiers with keyword signals were assembled in this refresh.</div>'}).catch(e=>{status.textContent='Issuer dossier unavailable: '+e.message;rows.textContent='No legal or transaction conclusion can be drawn from missing data.'})})();
+          </script>
+          """
+              if "</body>" not in html: raise SystemExit("Cannot inject issuer transaction dossier panel")
+              html=html.replace("</body>",block+"\n</body>",1)
+              p.write_text(html)
+          print("Added cross-source issuer transaction dossier panel")
+          PY
       - name: Build dated award and SEC filing research timeline
         run: |
           python3 - <<'PY'
@@ -1013,6 +1089,8 @@ jobs:
           secfilings=load("sec-filing-history-2026.json") or {}
           timeline=load("award-sec-timeline-2026.json") or {}
           relationships=load("sec-subsidiary-relationships-2026.json") or {}
+          primary_review=load("sec-corporate-event-document-review-2026.json") or {}
+          dossiers=load("sec-transaction-dossiers-2026.json") or {}
           checks=[]
           categories=usa.get("categories") or []
           expected={"contracts","indefinite-delivery contracts","grants","other financial assistance","direct payments and other assistance","loans"}
@@ -1077,6 +1155,13 @@ jobs:
           lead_count=int(relationships.get("eventLeadCount") or 0)
           rel_status="pass" if relationships.get("status")=="ok" and (rel_count or lead_count) else ("partial" if relationships else "fail")
           checks.append({"id":"sec_subsidiary_evidence","label":"SEC disclosed subsidiary and corporate-event evidence","status":rel_status,"detail":f"{rel_count:,} Exhibit 21 subsidiary rows, {int(relationships.get('exactAwardNameMatchCount') or 0):,} exact normalized subsidiary-to-award-recipient name matches, and {lead_count:,} unreviewed 8-K / S-4 / F-4 filing leads across {int(relationships.get('issuerCount') or 0):,} issuers. Exhibit rows verify what the issuer disclosed; exact award-name matches remain candidates until UEI and primary records confirm legal identity. Event filings are not merger conclusions."})
+          primary_reviewed=int(primary_review.get("reviewed") or 0)
+          primary_total=len(primary_review.get("results") or [])
+          primary_status="pass" if primary_reviewed>0 and primary_reviewed==primary_total else ("partial" if primary_reviewed or primary_total else "fail")
+          checks.append({"id":"sec_primary_event_review","label":"SEC primary corporate-event filing text review","status":primary_status,"detail":f"{primary_reviewed}/{primary_total} selected primary filings retrieved; {int(primary_review.get('signalCount') or 0)} keyword signals. Bounded to {int(primary_review.get('reviewLimit') or 0)} of {int(primary_review.get('sourceLeadCount') or 0)} leads. Signals require full filing and exhibit review."})
+          dossier_count=int(dossiers.get("dossierCount") or 0)
+          dossier_status="pass" if dossiers.get("status")=="ok" and dossier_count>0 else ("partial" if dossiers else "fail")
+          checks.append({"id":"sec_transaction_dossiers","label":"Cross-source issuer transaction evidence dossiers","status":dossier_status,"detail":f"{dossier_count} issuer filing dossiers join primary filing text signals, Exhibit 21 history and award identifiers. No UEI-to-CIK legal identity mapping is asserted; candidate links require primary-record verification."})
           severe=[c for c in checks if c["status"]=="fail"]
           partial=[c for c in checks if c["status"] not in ("pass",)]
           output={"schema":"bspm-atlas-integrity-v1","generated":datetime.now(timezone.utc).isoformat(),"period":{"start":"2024-01-01","end":"2026-12-25"},"status":"fail" if severe else ("partial" if partial else "pass"),"summary":{"checks":len(checks),"passed":sum(c["status"]=="pass" for c in checks),"partial_or_bounded":len(partial),"failed":len(severe)},"checks":checks,"interpretation":["USAspending award snapshot is capped at 500 records per category and may omit additional pages.","Quarterly obligations and award-level outlays are different measures.","No annual-vs-quarterly reconciliation is claimed where an exact comparable annual total is unavailable.","Federal Reserve Z.1 is quarterly and may be revised; it is not a real-time feed.","SEC issuer directory matches do not establish that an issuer and a federal award recipient are the same legal entity."]}
