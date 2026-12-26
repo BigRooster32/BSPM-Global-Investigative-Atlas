@@ -804,8 +804,13 @@ evidence:'Reviewed records with explicit coordinates. Review status is a workflo
 async function activateAtlasLayer(layer){
  const wasActive=activeAtlasLayers.has(layer);
  if(wasActive)activeAtlasLayers.delete(layer);else activeAtlasLayers.add(layer);
+ const title=(atlasLayerInfo[layer]?.title||layer)+(wasActive?' layer turned off':' layer enabled');
+ const help=atlasLayerHelp[layer]||'Inspect the provider, observation time and limitations before interpreting mapped information.';
+ // Environmental rendering writes its provider/sample summary into #layerDetail.
+ // Show the selection explainer first so it cannot overwrite the completed data summary.
+ if(!wasActive&&['weather','ocean'].includes(layer))showGlobeSelection(title,help);
  await renderActiveAtlasLayers();
- showGlobeSelection((atlasLayerInfo[layer]?.title||layer)+(wasActive?' layer turned off':' layer enabled'),atlasLayerHelp[layer]||'Inspect the provider, observation time and limitations before interpreting mapped information.');
+ if(wasActive||!['weather','ocean'].includes(layer))showGlobeSelection(title,help);
 }
 document.querySelectorAll('#atlasLayerButtons button').forEach(b=>b.addEventListener('click',()=>activateAtlasLayer(b.dataset.layer)));
 $('atlasGlobalEnvironment')?.addEventListener('change',()=>{if(activeAtlasLayers.has('weather')||activeAtlasLayers.has('ocean'))renderActiveAtlasLayers()});
