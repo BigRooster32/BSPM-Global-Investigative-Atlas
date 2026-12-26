@@ -542,22 +542,46 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
   }));
   return output;
  };
- const settled=await runLimited(searches,2,async search=>{
-  const allRecords=[];let lastPayload=null,pagesFetched=0,hasMore=false;
-  for(let page=1;page<=maxPagesPerCategory;page++){
-   const requestBody={filters:{award_type_codes:search.codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]},fields:search.fields,limit:pageSize,page,sort:search.sort,order:'desc',subawards:false};
-   const response=await fetchWithRetry(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(requestBody)},search.label);
-   const raw=await response.text();
-   if(!response.ok){const error=new Error('HTTP '+response.status+' · '+raw.slice(0,700));error.httpStatus=response.status;error.category=search.label;throw error}
-   let payload;try{payload=JSON.parse(raw)}catch(e){const error=new Error('Invalid JSON response');error.category=search.label;throw error}
-   lastPayload=payload;pagesFetched++;allRecords.push(...(Array.isArray(payload.results)?payload.results:[]));
-   hasMore=!!(payload.page_metadata?.hasNext??payload.page_metadata?.has_next_page);
-   if(!hasMore||!Array.isArray(payload.results)||payload.results.length<pageSize)break;
+ let responses=[],failures=[],snapshotUsed=false,snapshotRetrieved='',snapshotUrl='data/usaspending-2026.json';
+ const useSnapshot=selectedPeriod.start==='2026-01-01'&&selectedPeriod.end==='2026-12-25';
+ if(useSnapshot){
+  try{
+   const response=await fetch(snapshotUrl+'?'+Date.now(),{cache:'no-store'});
+   if(!response.ok)throw new Error('Atlas snapshot HTTP '+response.status);
+   const snapshot=await response.json();
+   if(!snapshot||snapshot.period?.start!=='2026-01-01'||snapshot.period?.end!=='2026-12-25'||!Array.isArray(snapshot.categories))throw new Error('Atlas snapshot metadata or category list is invalid');
+   snapshotRetrieved=snapshot.retrieved||'';
+   responses=snapshot.categories.filter(category=>category.pagesFetched>0).map(category=>{
+    const search=searches.find(item=>item.label===category.label);
+    return search?{search,records:Array.isArray(category.records)?category.records:[],pagesFetched:Number(category.pagesFetched)||0,hasMore:!!category.hasMore,payload:null,upstreamHttp:category.httpStatus||null,snapshot:true}:null;
+   }).filter(Boolean);
+   failures=snapshot.categories.filter(category=>!category.pagesFetched||category.error).map(category=>({category:category.label,message:category.error||'No successful snapshot page',httpStatus:category.httpStatus||0}));
+   snapshotUsed=responses.length>0;
+   if(!snapshotUsed)throw new Error('Snapshot contains no usable category records');
+  }catch(snapshotError){
+   console.warn('USAspending snapshot unavailable; trying browser API requests:',snapshotError);
+   responses=[];failures=[];snapshotUsed=false;
   }
-  return {search,payload:lastPayload,records:allRecords,pagesFetched,hasMore};
- });
- const responses=settled.filter(result=>result.status==='fulfilled').map(result=>result.value);
- const failures=settled.filter(result=>result.status==='rejected').map(result=>({category:result.reason?.category||'category',message:String(result.reason?.message||result.reason||'request failed'),httpStatus:result.reason?.httpStatus||0}));
+ }
+ if(!snapshotUsed){
+  const settled=await runLimited(searches,2,async search=>{
+   const allRecords=[];let pagesFetched=0,hasMore=false;
+   for(let page=1;page<=maxPagesPerCategory;page++){
+    const requestBody={filters:{award_type_codes:search.codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]},fields:search.fields,limit:pageSize,page,sort:search.sort,order:'desc',subawards:false};
+    const response=await fetchWithRetry(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(requestBody)},search.label);
+    const raw=await response.text();
+    if(!response.ok){const error=new Error('HTTP '+response.status+' · '+raw.slice(0,700));error.httpStatus=response.status;error.category=search.label;throw error}
+    let payload;try{payload=JSON.parse(raw)}catch(e){const error=new Error('Invalid JSON response');error.category=search.label;throw error}
+    pagesFetched++;allRecords.push(...(Array.isArray(payload.results)?payload.results:[]));
+    hasMore=!!(payload.page_metadata?.hasNext??payload.page_metadata?.has_next_page);
+    if(!hasMore||!Array.isArray(payload.results)||payload.results.length<pageSize)break;
+   }
+   return {search,records:allRecords,pagesFetched,hasMore};
+  });
+  responses=settled.filter(result=>result.status==='fulfilled').map(result=>result.value);
+  failures=settled.filter(result=>result.status==='rejected').map(result=>({category:result.reason?.category||'category',message:String(result.reason?.message||result.reason||'request failed'),httpStatus:result.reason?.httpStatus||0}));
+ }
+
  if(!responses.length) {const error=new Error('All USAspending award categories failed: '+failures.map(f=>f.category+' ('+f.message+')').join(' · '));error.httpStatus=failures.find(f=>f.httpStatus)?.httpStatus||0;throw error}
  const records=responses.flatMap(result=>result.records.map(row=>({...row,__amountField:result.search.amountField,__searchType:result.search.label})));
  const totalReturned=records.length,hasNext=responses.some(result=>result.hasMore),pageSummary=responses.map(r=>r.search.label+': '+r.records.length+' records / '+r.pagesFetched+' page(s)'+(r.hasMore?' (more available; capped for map performance)':''));
@@ -591,7 +615,7 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
  }catch(rollupError){quarterRollupText='Quarterly totals partially or fully unavailable: '+String(rollupError.message||rollupError).slice(0,220)}
 
 
- reliabilityResults.usaspending_map={ok:failures.length===0,partial:failures.length>0,cors:false,http:200,ms:Math.round(performance.now()-requestStarted),checked:requestChecked,at:requestAt,dataTime:'',sourceUrl:endpoint,method:'POST',recordCount:totalReturned,categories:searches.length,categoriesSucceeded:responses.length,categoriesFailed:failures.length,categoryDiagnostics:searches.map(s=>{const good=responses.find(x=>x.search.label===s.label);const bad=failures.find(x=>x.category===s.label);return {name:s.label,status:good?'HTTP 200':'Failed',records:good?.records.length||0,pages:good?.pagesFetched||0,hasMore:!!good?.hasMore,error:bad?.message||''}}),message:'HTTP 200 · '+totalReturned+' individual award records · '+pageSummary.join(', ')+(failures.length?' · '+failures.length+' category request(s) failed: '+failures.map(f=>f.category+' '+f.message).join(' | '):' · all '+responses.length+' categories returned valid JSON')+(hasNext?' · additional pages available beyond the 500-record-per-category map window':'')};
+ reliabilityResults.usaspending_map={ok:failures.length===0,partial:failures.length>0,cors:false,http:snapshotUsed?200:200,ms:Math.round(performance.now()-requestStarted),checked:requestChecked,at:requestAt,dataTime:snapshotRetrieved,sourceUrl:snapshotUsed?'https://api.usaspending.gov/api/v2/search/spending_by_award/':endpoint,snapshotUrl:snapshotUsed?snapshotUrl:'',method:snapshotUsed?'GET same-origin scheduled snapshot':'POST live API',recordCount:totalReturned,categories:searches.length,categoriesSucceeded:responses.length,categoriesFailed:failures.length,categoryDiagnostics:searches.map(s=>{const good=responses.find(x=>x.search.label===s.label);const bad=failures.find(x=>x.category===s.label);return {name:s.label,status:good?(snapshotUsed?'Snapshot · upstream HTTP '+(good.upstreamHttp||'not reported'):'HTTP 200'):'Failed',records:good?.records.length||0,pages:good?.pagesFetched||0,hasMore:!!good?.hasMore,error:bad?.message||''}}),message:(snapshotUsed?'Loaded server-side USAspending snapshot retrieved '+(snapshotRetrieved||'at build time')+' · selected action-date period ':'Live USAspending API response · selected action-date period ')+selectedPeriod.start+' through '+endDate+' · '+totalReturned+' individual award records · '+pageSummary.join(', ')+(failures.length?' · '+failures.length+' category request(s) failed: '+failures.map(f=>f.category+' '+f.message).join(' | '):' · all '+responses.length+' categories returned records')+(hasNext?' · additional pages available beyond the 500-record-per-category map window':'')+(snapshotUsed?' · snapshot is refreshed by Atlas builds and the weekly scheduled refresh; not a real-time transaction feed':'')};
  if(expectedVersion!==atlasRenderVersion||!activeAtlasLayers.has('govmoney'))return {count:0,message:'Government Money layer selection changed before the award records returned.'};
  if(!viewer._atlasTransactionListenerAttached){
   viewer.selectedEntityChanged.addEventListener(async entity=>{
