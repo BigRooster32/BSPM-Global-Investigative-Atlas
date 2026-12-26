@@ -585,6 +585,13 @@ jobs:
           reconciliation_status="fail" if mismatches else ("pass" if comparable and not unavailable and not errors else ("partial" if comparable or unavailable or errors else "fail"))
           reconciliation_detail="; ".join(f"FY{r.get('fiscal_year')} {r.get('metric')}: quarter sum {r.get('quarter_sum')}, annual {r.get('annual_total')}, difference {r.get('difference')} ({r.get('status')})" for r in reconciliation) or "No same-period annual/quarterly comparisons returned."
           checks.append({"id":"usa_annual_quarter_reconciliation","label":"USAspending annual ↔ quarterly reconciliation","status":reconciliation_status,"detail":reconciliation_detail+" Comparisons use the same action-date range and award-code groups; obligations and outlays are tested separately. Differences may reflect provider aggregation/rounding; mismatches require investigation, not automatic correction."})
+          worldbank=load("worldbank-country-history.json")
+          wb_indicators=worldbank.get("indicators") or {}
+          wb_good=sum(1 for item in wb_indicators.values() if item.get("status")=="ok" and int(item.get("count") or 0)>0)
+          wb_expected=5
+          wb_status="pass" if wb_good==wb_expected else ("partial" if wb_good else "fail")
+          wb_detail="; ".join(f"{key}: {item.get('count',0)} observations ({item.get('status')})" for key,item in wb_indicators.items()) or "No World Bank historical indicator records."
+          checks.append({"id":"worldbank_historical_country_data","label":"World Bank historical country indicators","status":wb_status,"detail":f"{wb_good}/{wb_expected} indicators available; period {worldbank.get('period',{}).get('start','?')}–{worldbank.get('period',{}).get('end','?')}; retrieved {worldbank.get('retrieved') or 'unknown'}. {wb_detail}. Annual observations are historical and publication-lagged, not live intelligence."})
           fed_tables=fed.get("tables") or []
           fed_periods=sorted(set(p for table in fed_tables for p in (table.get("periods") or []) if ":Q" in p))
           checks.append({"id":"fed_z1","label":"Federal Reserve Z.1 cache","status":"pass" if fed.get("status")=="ok" and fed_tables else "fail","detail":f"{len(fed_tables)} tables; release {fed.get('release') or 'not supplied'}; latest quarterly period {fed_periods[-1] if fed_periods else 'not identified'}. Quarterly release data, not live transactions."})
