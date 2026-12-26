@@ -91,13 +91,23 @@ jobs:
           end_marker = "function renderReliability(){"
           ss = source.find(start_marker)
           se = source.find(end_marker, ss)
+          if ss < 0 or se < 0:
+              raise SystemExit("Federal Reserve source-status function missing from root index.html")
+          function = source[ss:se]
           ts = target.find(start_marker)
-          te = target.find(end_marker, ts)
-          if min(ss, se, ts, te) < 0:
-              raise SystemExit("Federal Reserve source-status sync failed: function boundary missing")
-          target = target[:ts] + source[ss:se] + target[te:]
+          te = target.find(end_marker, ts) if ts >= 0 else -1
+          if ts >= 0 and te >= 0:
+              target = target[:ts] + function + target[te:]
+              print("Replaced existing deployed layer source-status function")
+          else:
+              # The ZIP app has a different script layout. Inject the root function
+              # as a final global declaration so the synchronized globe renderer
+              # can call it without depending on the ZIP's older function layout.
+              if "</body>" not in target:
+                  raise SystemExit("Cannot inject Federal Reserve status function: deployed HTML has no body closing tag")
+              target = target.replace("</body>", "<script>\\n" + function + "\\n</script>\\n</body>", 1)
+              print("Injected Federal Reserve source-status function into ZIP app")
           target_path.write_text(target)
-          print("Synchronized Federal Reserve cache freshness status into deployed Atlas bundle")
           PY
 
           # Sync the workspace-guide audit correction into the ZIP-based Pages app.
