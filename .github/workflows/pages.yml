@@ -105,7 +105,7 @@ jobs:
               # can call it without depending on the ZIP's older function layout.
               if "</body>" not in target:
                   raise SystemExit("Cannot inject Federal Reserve status function: deployed HTML has no body closing tag")
-              target = target.replace("</body>", "<script>\\n" + function + "\\n</script>\\n</body>", 1)
+              target = target.replace("</body>", "<script>\n" + function + "\n</script>\n</body>", 1)
               print("Injected Federal Reserve source-status function into ZIP app")
           target_path.write_text(target)
           PY
