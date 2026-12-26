@@ -1,6 +1,11 @@
 name: Atlas live browser smoke test
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/atlas-browser-smoke.mjs'
+      - '.github/workflows/browser-smoke.yml'
   workflow_dispatch:
   workflow_run:
     workflows: ["Deploy Atlas to GitHub Pages"]
