@@ -568,12 +568,18 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    ['02','03','04','05','F001','F002'],['06','10','F006','F007'],
    ['09','11','-1','F005','F008','F009','F010'],['07','08','F003','F004']
   ];
-   const fetchQuarterly=async level=>runLimited(awardGroups,2,async codes=>{
-   const filters={award_type_codes:codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]};
-   const response=await fetchWithRetry('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters})},level+' quarterly '+codes.join('/'));
-   const raw=await response.text();if(!response.ok)throw new Error(level+' quarterly '+codes.join('/')+' HTTP '+response.status+' · '+raw.slice(0,180));
-   const payload=JSON.parse(raw);return Array.isArray(payload.results)?payload.results:[];
-  }));
+  const fetchQuarterly=async level=>{
+   const settledGroups=await runLimited(awardGroups,2,async codes=>{
+    const filters={award_type_codes:codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]};
+    const response=await fetchWithRetry('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters})},level+' quarterly '+codes.join('/'));
+    const raw=await response.text();
+    if(!response.ok){const error=new Error(level+' quarterly '+codes.join('/')+' HTTP '+response.status+' · '+raw.slice(0,180));error.category=level+' quarterly '+codes.join('/');throw error}
+    const payload=JSON.parse(raw);return Array.isArray(payload.results)?payload.results:[];
+   });
+   const failed=settledGroups.find(result=>result.status==='rejected');
+   if(failed)throw failed.reason;
+   return settledGroups.map(result=>result.value);
+  };
   const transactionGroups=await fetchQuarterly('transactions');
   const awardGroupsForOutlays=await fetchQuarterly('awards');
   const combineQuarterly=(groups,field)=>{const totals=new Map();groups.flat().forEach(item=>{const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');if(!totals.has(key))totals.set(key,{time_period:item.time_period,value:0,reported:false});const target=totals.get(key);if(item[field]!==null&&item[field]!==undefined){target.value+=Number(item[field])||0;target.reported=true}});return [...totals.values()]};
