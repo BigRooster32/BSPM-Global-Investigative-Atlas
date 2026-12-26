@@ -28,6 +28,18 @@ jobs:
             mkdir -p _site/assets
             cp -a assets/. _site/assets/
           fi
+          # Apply the BSPM poster as the deployed app's full-screen wallpaper.
+          python3 - <<'PY'
+          from pathlib import Path
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          style = """<style id="bspm-brand-wallpaper">\nhtml,body{min-height:100%;background-color:#050b14!important;background-image:linear-gradient(rgba(3,8,18,.22),rgba(3,8,18,.30)),url('assets/images/bspm-background.png')!important;background-position:center center!important;background-size:cover!important;background-repeat:no-repeat!important;background-attachment:fixed!important}\nbody{background-color:transparent!important}\nheader,aside,main{background-color:rgba(5,11,20,.34)!important}\n.panel,.card,.workspace-guide{background-color:rgba(8,17,30,.58)!important;backdrop-filter:blur(3px)}\n@media(max-width:650px){html,body{background-attachment:scroll!important}}\n</style>"""
+          if 'id="bspm-brand-wallpaper"' not in target:
+              if "</head>" not in target:
+                  raise SystemExit("Cannot apply BSPM wallpaper: deployed index has no head closing tag")
+              target = target.replace("</head>", style + "\\n</head>", 1)
+              target_path.write_text(target)
+          PY
           # Keep the deployed ZIP-based app in sync with critical fixes in the root source.
           python3 - <<'PY'
           from pathlib import Path
