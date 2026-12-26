@@ -485,13 +485,13 @@ const atlasUsStateCenters={
 async function renderGovernmentSpendingGlobe(expectedVersion){
  if(!viewer)return {count:0,message:'Globe engine is not ready.'};
  viewer.entities.values.filter(e=>String(e.id||'').startsWith('atlas-govmoney-')).forEach(e=>viewer.entities.remove(e));
- const endDate=new Date().toISOString().slice(0,10);
+ const endDate=new Date().toISOString().slice(0,10),requestStarted=performance.now(),requestAt=Date.now(),requestChecked=new Date().toLocaleString();
  const response=await fetch('https://api.usaspending.gov/api/v2/search/spending_by_geography/',{
   method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},
   body:JSON.stringify({scope:'place_of_performance',geo_layer:'state',filters:{time_period:[{start_date:'2025-01-01',end_date:endDate}]}})
  });
  if(!response.ok)throw new Error('USAspending returned HTTP '+response.status);
- const payload=await response.json();if(expectedVersion!==atlasRenderVersion||!activeAtlasLayers.has('govmoney'))return {count:0,message:'Government Money layer selection changed before the data returned.'};const rows=Array.isArray(payload.results)?payload.results:[];
+ const payload=await response.json();reliabilityResults.usaspending={ok:true,cors:false,http:response.status,ms:Math.round(performance.now()-requestStarted),checked:requestChecked,at:requestAt,dataTime:'',message:'HTTP '+response.status+' · valid JSON · '+(Array.isArray(payload.results)?payload.results.length:0)+' geographic aggregate rows'};if(expectedVersion!==atlasRenderVersion||!activeAtlasLayers.has('govmoney'))return {count:0,message:'Government Money layer selection changed before the data returned.'};const rows=Array.isArray(payload.results)?payload.results:[];
  const mapped=rows.map(row=>{
   const code=String(row.shape_code||'').toUpperCase(),center=atlasUsStateCenters[code],amount=Number(row.aggregated_amount);
   return center&&Number.isFinite(amount)?{code,center,amount,name:row.display_name||code}:null;
@@ -505,7 +505,7 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
 }
 async function renderActiveAtlasLayers(){const version=++atlasRenderVersion;if(!viewer){$('layerDetail').textContent='Map engine is not ready yet.';return}clearAtlasMarkers();document.querySelectorAll('#atlasLayerButtons button').forEach(b=>{const on=activeAtlasLayers.has(b.dataset.layer);b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))});const layers=[...activeAtlasLayers];renderLayerReliability();$('layerStatus').textContent=layers.length?layers.map(k=>atlasLayerInfo[k]?.title||k).join(' + ')+' · '+layers.length+' simultaneous overlay'+(layers.length===1?'':'s'):'No intelligence layers selected';if(!layers.length){$('layerDetail').textContent='Choose one or more layers to map public-source intelligence.';return}$('layerDetail').textContent='Loading selected public-source overlays…';const countryLayers=layers.filter(k=>['military','crime','earthhealth','economy'].includes(k));const results=await Promise.allSettled(countryLayers.map(k=>loadCountryLayer(k)));if(version!==atlasRenderVersion)return;results.forEach((r,i)=>{if(r.status==='fulfilled')showCountryLayer(countryLayers[i],r.value.data)});if(activeAtlasLayers.has('hazards'))addQuakePins();
  let governmentSpendingSummary=null;
- if(activeAtlasLayers.has('govmoney')){try{governmentSpendingSummary=await renderGovernmentSpendingGlobe(version)}catch(error){governmentSpendingSummary={count:0,message:'USAspending map unavailable: '+String(error?.message||error)}}}
+ if(activeAtlasLayers.has('govmoney')){try{governmentSpendingSummary=await renderGovernmentSpendingGlobe(version)}catch(error){reliabilityResults.usaspending={ok:false,cors:false,http:0,ms:0,checked:new Date().toLocaleString(),at:Date.now(),dataTime:'',message:String(error?.message||error)};governmentSpendingSummary={count:0,message:'USAspending map unavailable: '+String(error?.message||error)}}renderLayerReliability()}
  if(version!==atlasRenderVersion)return;for(const layer of ['weather','ocean'])if(activeAtlasLayers.has(layer)){const color=layer==='weather'?Cesium.Color.CYAN:Cesium.Color.DEEPSKYBLUE;viewer.entities.add({id:'atlas-selected-location-'+layer,name:layer==='weather'?'Selected weather location':'Selected ocean location',position:Cesium.Cartesian3.fromDegrees(selected.lon,selected.lat,0),point:{pixelSize:layer==='weather'?13:10,color,outlineColor:Cesium.Color.WHITE,outlineWidth:2},description:'Selected research location<br>'+selected.lat.toFixed(4)+', '+selected.lon.toFixed(4)})}const notes=[];if(activeAtlasLayers.has('hazards'))notes.push('USGS earthquakes and GDACS events');
  if(activeAtlasLayers.has('govmoney'))notes.push(governmentSpendingSummary?.message||'USAspending state-level federal award aggregates unavailable');for(let i=0;i<countryLayers.length;i++){const r=results[i],layer=countryLayers[i];if(r.status==='fulfilled'){const count=Array.isArray(r.value?.data)?r.value.data.length:0;notes.push(layer+' country comparisons: '+count+' records')}else{const reason=String(r.reason?.message||r.reason||'request failed');notes.push(layer+' unavailable ('+reason.slice(0,150)+')')}}if(activeAtlasLayers.has('weather'))notes.push('weather location marker');if(activeAtlasLayers.has('ocean'))notes.push('ocean location marker');if(activeAtlasLayers.has('space'))notes.push('space-weather research links (not orbital tracks)');if(activeAtlasLayers.has('investigations'))notes.push('public reporting search (unverified leads are not mapped)');if(activeAtlasLayers.has('evidence'))notes.push('local evidence ledger (only records with verified coordinates can be mapped)');$('layerDetail').textContent=notes.join(' · ')+'. Country indicators use latest available historical observations; marker sizes are visual comparisons, not risk scores.';renderCorporateGlobe();renderFinancialGlobe()}
 const atlasLayerHelp={
@@ -713,6 +713,7 @@ const reliabilitySources=[
 {id:'marine',name:'Open-Meteo Marine',url:'https://marine-api.open-meteo.com/v1/marine?latitude=39.0&longitude=-74.8&current=wave_height&timezone=UTC',kind:'Modeled marine conditions',period:'Current marine model field for sample coordinates',cadence:'Model/provider update schedule',extract:d=>d.current?.time||''},
 {id:'gdelt',name:'GDELT public reporting',url:'https://api.gdeltproject.org/api/v2/doc/doc?query=climate&mode=ArtList&format=json&maxrecords=3&timespan=1d',kind:'News/reporting discovery',period:'Recent public articles matching sample query',cadence:'Frequent discovery updates',extract:d=>(d.articles||[]).map(x=>x.seendate).filter(Boolean).sort().reverse()[0]||''},
 {id:'worldbank',name:'World Bank indicators',url:'https://api.worldbank.org/v2/country/USA/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=5',kind:'Historical annual indicators',period:'Latest published annual observation in response',cadence:'Annual / source-specific reporting lag',extract:d=>d?.[1]?.find(x=>x.value!==null)?.date||''},
+{id:'usaspending',name:'USAspending.gov federal awards',url:'https://api.usaspending.gov/api/v2/references/toptier_agencies/',kind:'Federal award obligations and recipient records',period:'Award search results; period shown on mapped records',cadence:'Provider publication and API availability; checked when layer loads',extract:()=>''},
 {id:'countries',name:'REST Countries reference data',url:'https://restcountries.com/v3.1/name/Canada?fields=name,cca2,population',kind:'Country reference data',period:'Reference profile response',cadence:'Not a live event feed; no record timestamp exposed',extract:()=>''},
 {id:'sec',name:'SEC company ticker reference',url:'https://www.sec.gov/files/company_tickers.json',kind:'Regulatory reference dataset',period:'Company/ticker/CIK reference file',cadence:'Static-file refresh schedule; check provider metadata',extract:()=>''}
 ];
@@ -726,10 +727,10 @@ if(r.ok)return {label:'Reachable',cls:'health-ok'};
 return {label:r.cors?'Browser-limited':'Could not verify',cls:r.cors?'health-warn':'health-bad'};
 }
 function renderLayerReliability(){
-const mapping={hazards:['usgs','gdacs','nws'],weather:['openmeteo','nws'],military:['worldbank'],earthhealth:['worldbank'],economy:['worldbank'],crime:['worldbank'],ocean:['marine'],space:['swpc'],investigations:['gdelt'],evidence:[]};
+const mapping={hazards:['usgs','gdacs','nws'],weather:['openmeteo','nws'],military:['worldbank'],govmoney:['usaspending'],earthhealth:['worldbank'],economy:['worldbank'],crime:['worldbank'],ocean:['marine'],space:['swpc'],investigations:['gdelt'],evidence:[]};
 const active=[...activeAtlasLayers];
 if(!active.length){$('layerReliability').textContent='No layers selected. Source status will appear here when an intelligence layer is activated.';return}
-const names={usgs:'USGS',gdacs:'GDACS',nws:'NWS',openmeteo:'Open-Meteo',worldbank:'World Bank',marine:'Marine',swpc:'NOAA SWPC',gdelt:'GDELT'};
+const names={usgs:'USGS',gdacs:'GDACS',nws:'NWS',openmeteo:'Open-Meteo',worldbank:'World Bank',usaspending:'USAspending.gov',marine:'Marine',swpc:'NOAA SWPC',gdelt:'GDELT'};
 const layerDataGuide={
 hazards:'Observed event reports · rolling and event-driven updates',
 weather:'Forecast model data plus official alerts · frequently updated',
@@ -739,6 +740,7 @@ economy:'Historical annual economic indicator · publication lag applies',
 crime:'Historical national homicide indicator · delayed reporting',
 ocean:'Modeled marine conditions · model update cycle',
 space:'Space-weather observations · near-real-time product',
+govmoney:'Federal award search · obligations by place of performance; source response checked when the layer loads',
 investigations:'Public reporting discovery · leads are not independently verified',
 evidence:'Your local evidence records · based on what you save or import'
 };
