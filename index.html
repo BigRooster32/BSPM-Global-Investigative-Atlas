@@ -555,7 +555,7 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    if(!hasMore||!Array.isArray(payload.results)||payload.results.length<pageSize)break;
   }
   return {search,payload:lastPayload,records:allRecords,pagesFetched,hasMore};
- }));
+ });
  const responses=settled.filter(result=>result.status==='fulfilled').map(result=>result.value);
  const failures=settled.filter(result=>result.status==='rejected').map(result=>({category:result.reason?.category||'category',message:String(result.reason?.message||result.reason||'request failed'),httpStatus:result.reason?.httpStatus||0}));
  if(!responses.length) {const error=new Error('All USAspending award categories failed: '+failures.map(f=>f.category+' ('+f.message+')').join(' · '));error.httpStatus=failures.find(f=>f.httpStatus)?.httpStatus||0;throw error}
