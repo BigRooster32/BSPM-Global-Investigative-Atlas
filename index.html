@@ -847,12 +847,15 @@ function nwsAlertSourceUrl(feature){
    const u=new URL(raw);
    if(!/^https?:$/.test(u.protocol))continue;
    const host=u.hostname.toLowerCase().replace(/^www\./,'');
-   if((host==='weather.gov'||host==='api.weather.gov')&&u.pathname==='/'&&!u.search&&!u.hash)continue;
-   if(host==='weather.gov'&&u.pathname==='/')continue;
+   if((host==='weather.gov'||host==='api.weather.gov')&&u.pathname==='/')continue;
+   // NWS API rejects analytics parameters such as utm_source. Alert IDs are
+   // carried in the path, so publish a clean canonical URL without any query.
+   u.search='';
+   u.hash='';
    return u.href;
   }catch(e){}
  }
- return 'https://api.weather.gov/alerts/active?status=actual';
+ return 'https://api.weather.gov/alerts/active';
 }
 async function loadAlerts(){
  const d=await json('https://api.weather.gov/alerts/active?status=actual');
