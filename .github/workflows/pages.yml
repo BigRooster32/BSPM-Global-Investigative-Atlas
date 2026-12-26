@@ -144,6 +144,30 @@ jobs:
           target_path.write_text(target)
           print("Synchronized annual/quarterly, historical, Federal Reserve and NASA satellite layers")
           PY
+          # Keep the searchable Federal Reserve sector explorer synchronized with the root source.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          pattern = r'<section id="page-money" class="hidden">.*?</section>'
+          src = re.search(pattern, source, re.S)
+          dst = re.search(pattern, target, re.S)
+          if not src or not dst:
+              raise SystemExit("Federal Reserve explorer sync failed: finance workspace section missing")
+          target = target[:dst.start()] + src.group(0) + target[dst.end():]
+          start = "<!-- BSPM FED Z1 EXPLORER: BEGIN -->"
+          end = "<!-- BSPM FED Z1 EXPLORER: END -->"
+          ss, se = source.find(start), source.find(end)
+          ts, te = target.find(start), target.find(end)
+          if min(ss, se, ts, te) < 0:
+              raise SystemExit("Federal Reserve explorer script markers missing")
+          se += len(end); te += len(end)
+          target = target[:ts] + source[ss:se] + target[te:]
+          target_path.write_text(target)
+          print("Synchronized searchable Federal Reserve explorer into deployed Atlas")
+          PY
           test -f _site/index.html
       - name: Refresh official Federal Reserve Z.1 sector data
         run: |
