@@ -136,6 +136,68 @@ try {
   const usaRows = await page.locator('#usaHistoricalReconciliationRows tr').count();
   if (!usaRows) throw new Error('Historical USAspending reconciliation rendered no comparison rows');
 
+  // Verify SEC issuer matching, award/filing chronology, and disclosed
+  // parent-subsidiary research datasets in the live browser.
+  try {
+    await page.waitForFunction(() => /award records scanned.*name-match candidates/i.test(document.querySelector('#awardSecCrosswalkStatus')?.textContent || ''), null, { timeout: 90000 });
+    await page.waitForFunction(() => /dated events.*SEC filing records/i.test(document.querySelector('#awardSecTimelineStatus')?.textContent || ''), null, { timeout: 30000 });
+    await page.waitForFunction(() => /issuers examined.*disclosed subsidiary rows/i.test(document.querySelector('#secSubsidiaryStatus')?.textContent || ''), null, { timeout: 30000 });
+  } catch (error) {
+    throw new Error('Published SEC award/filing research datasets did not load: ' + JSON.stringify(await page.evaluate(() => ({
+      crosswalk: document.querySelector('#awardSecCrosswalkStatus')?.innerText || null,
+      timeline: document.querySelector('#awardSecTimelineStatus')?.innerText || null,
+      subsidiaries: document.querySelector('#secSubsidiaryStatus')?.innerText || null
+    }))) + '; cause: ' + error.message);
+  }
+  const secCrosswalkStatus = await page.locator('#awardSecCrosswalkStatus').innerText();
+  const secTimelineStatus = await page.locator('#awardSecTimelineStatus').innerText();
+  const secSubsidiaryStatus = await page.locator('#secSubsidiaryStatus').innerText();
+  const secCandidateRows = await page.locator('#awardSecCrosswalkResults .item').count();
+  const secTimelineRows = await page.locator('#awardSecTimelineRows .item').count();
+  const secRelationshipRows = await page.locator('#secSubsidiaryRows .item').count();
+  if (!/\d+ award records scanned/.test(secCrosswalkStatus) || !/\d+ dated events/.test(secTimelineStatus) || !/\d+ issuers examined/.test(secSubsidiaryStatus)) {
+    throw new Error('SEC research panels rendered incomplete dataset summaries');
+  }
+  // Exercise the official SEC issuer directory search without adding an issuer
+  // to the local registry or creating any investigation/evidence records.
+  await page.locator('#secLinkName').fill('LOCKHEED MARTIN');
+  await page.locator('#secLinkSearch').click();
+  await page.waitForFunction(() => /SEC issuer directory entries loaded/i.test(document.querySelector('#secLinkStatus')?.textContent || ''), null, { timeout: 30000 });
+  const secDirectoryStatus = await page.locator('#secLinkStatus').innerText();
+  const secDirectoryResults = await page.locator('#secLinkResults .item').count();
+  if (secDirectoryResults < 1) throw new Error('SEC issuer directory search returned no visible candidates for LOCKHEED MARTIN');
+
+  // Confirm investigation and evidence workspaces expose their record forms
+  // without writing anything into the browser's local research archive.
+  await page.evaluate(() => document.querySelector('button[data-page="investigations"]')?.click());
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#page-investigations');
+    return panel && !panel.classList.contains('hidden');
+  }, null, { timeout: 15000 });
+  const investigationControls = await page.evaluate(() => ({
+    caseTitle: !!document.querySelector('#caseTitle'),
+    caseEntities: !!document.querySelector('#caseEntities'),
+    caseSave: !!document.querySelector('#caseSave'),
+    notebook: !!document.querySelector('#researchNotebook')
+  }));
+  if (!investigationControls.caseTitle || !investigationControls.caseSave) throw new Error('Investigation case workspace is missing its core create controls');
+  await page.evaluate(() => document.querySelector('button[data-page="evidence"]')?.click());
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#page-evidence');
+    return panel && !panel.classList.contains('hidden');
+  }, null, { timeout: 15000 });
+  const evidenceControls = await page.evaluate(() => ({
+    title: !!document.querySelector('#eTitle'),
+    source: !!document.querySelector('#eSource'),
+    notes: !!document.querySelector('#eNotes'),
+    save: !!document.querySelector('#saveEvidence'),
+    exportJson: !!document.querySelector('#exportEvidence'),
+    exportCsv: !!document.querySelector('#exportCsv')
+  }));
+  if (!evidenceControls.title || !evidenceControls.source || !evidenceControls.save || !evidenceControls.exportJson) {
+    throw new Error('Evidence ledger is missing core source-entry or export controls');
+  }
+
   if (browserErrors.length) {
     throw new Error('Uncaught browser JavaScript errors: ' + browserErrors.join(' | '));
   }
@@ -147,7 +209,7 @@ try {
     cesiumCanvasCount: canvasCount,
     weather: { usable: Number(weatherMatch[1]), requested: 42, summary: weatherText },
     ocean: { usable: Number(oceanMatch[1]), requested: 42, summary: oceanText },
-    finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },
+    finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },\n    corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },\n    investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
     browserErrors,
     providerServerErrors: failedResponses
   }, null, 2));
