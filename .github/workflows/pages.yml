@@ -870,6 +870,92 @@ jobs:
               p.write_text(html)
           print("Added historical subsidiary changes explorer to deployed Atlas")
           PY
+      - name: Inspect primary SEC corporate-event filings for transaction evidence
+        run: |
+          python3 - <<'PY'
+          import json, re, time
+          from datetime import datetime, timezone
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          root=Path("_site/data")
+          source=json.loads((root/"sec-subsidiary-relationships-2026.json").read_text())
+          class Text(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.parts=[]; self.skip=0
+              def handle_starttag(self,tag,attrs):
+                  if tag.lower() in {"script","style","ix:header"}: self.skip+=1
+              def handle_endtag(self,tag):
+                  if tag.lower() in {"script","style","ix:header"} and self.skip: self.skip-=1
+              def handle_data(self,data):
+                  if not self.skip and data.strip(): self.parts.append(data.strip())
+          leads=source.get("eventLeads",[])
+          def priority(x):
+              form=x.get("form",""); items=set(x.get("itemCodes") or [])
+              return (0 if "2.01" in items else 1 if "5.01" in items else 2 if form in {"S-4","F-4"} else 3 if "1.01" in items else 4, -(int((x.get("filingDate") or "0000-00-00").replace("-","") or 0)))
+          selected=sorted(leads,key=priority)[:60]
+          out={"schema":"bspm-sec-corporate-event-document-review-v1","generated":datetime.now(timezone.utc).isoformat(),"sourceLeadCount":len(leads),"reviewLimit":60,"reviewed":0,"unavailable":0,"results":[],"limitations":["This is a bounded keyword-assisted review of primary filing documents, not a legal determination.","A filing may report an agreement, proposed transaction, completed transaction, termination or background only; read the complete filing and exhibits before drawing conclusions.","Search snippets are limited excerpts. Classification reflects language found, not independent verification of transaction completion, ownership or effective date."]}
+          headers={"User-Agent":"Black Sheep Patriot Media Global Investigative Atlas bigrooster32@icloud.com"}
+          patterns=[
+            ("completion",r"completed the acquisition|completed its acquisition|acquisition was completed|transaction was consummated|consummated the merger|merger was completed|closed the acquisition|transaction closed"),
+            ("agreement",r"entered into .* agreement|entered into an agreement|definitive agreement|merger agreement|purchase agreement|agreement and plan of merger"),
+            ("disposition",r"completed the sale|sold .* subsidiary|disposition of|disposed of|sale of .* business|divestiture"),
+            ("control_change",r"change in control|controlling interest|change of control|new controlling shareholder"),
+            ("termination",r"terminated the agreement|agreement was terminated|transaction was abandoned|withdrawn the merger")
+          ]
+          for index,lead in enumerate(selected):
+              url=lead.get("url") or ""
+              result={k:lead.get(k) for k in ("issuer","cik","form","filingDate","reportDate","items","leadType","url","awardIds")}
+              result["documentReviewStatus"]="unavailable"
+              if not url.startswith("https://www.sec.gov/Archives/edgar/data/"):
+                  result["reason"]="No direct SEC Archives primary-document URL"; out["unavailable"]+=1; out["results"].append(result); continue
+              try:
+                  req=Request(url,headers=headers)
+                  with urlopen(req,timeout=30) as response: body=response.read(6_000_000).decode("utf-8","replace")
+                  parser=Text(); parser.feed(body)
+                  content=" ".join(" ".join(parser.parts).split())
+                  low=content.lower()
+                  found=[]
+                  for label,pattern in patterns:
+                      match=re.search(pattern,low)
+                      if match:
+                          start=max(0,match.start()-170); end=min(len(content),match.end()+220)
+                          excerpt=" ".join(content[start:end].split())
+                          words=excerpt.split()
+                          if len(words)>23: excerpt=" ".join(words[:23])+"…"
+                          found.append({"signal":label,"excerpt":excerpt})
+                  result["documentReviewStatus"]="reviewed"
+                  result["signals"]=found
+                  result["interpretation"]="No targeted transaction phrase found in extracted primary-document text." if not found else "Keyword signal only; inspect the full filing and exhibits. This excerpt does not independently prove the legal event."
+                  out["reviewed"]+=1
+              except Exception as error:
+                  result["reason"]=str(error)[:180]; out["unavailable"]+=1
+              out["results"].append(result)
+              if index+1<len(selected): time.sleep(0.18)
+          out["status"]="ok" if out["reviewed"] else "partial"
+          out["signalCount"]=sum(len(x.get("signals",[])) for x in out["results"])
+          (root/"sec-corporate-event-document-review-2026.json").write_text(json.dumps(out,separators=(",",":")))
+          print("SEC primary filing review:",out["status"],"reviewed:",out["reviewed"],"unavailable:",out["unavailable"],"keyword signals:",out["signalCount"],"of",out["sourceLeadCount"],"leads; bounded to",out["reviewLimit"])
+          PY
+      - name: Add primary filing transaction evidence review panel
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("_site/index.html")
+          html=p.read_text()
+          marker='<!-- BSPM SEC PRIMARY EVENT DOCUMENT REVIEW -->'
+          if marker not in html:
+              block="""<!-- BSPM SEC PRIMARY EVENT DOCUMENT REVIEW -->
+          <section class="panel" id="secCorporateEventReview" style="margin-top:14px"><h4>PRIMARY SEC FILINGS · TRANSACTION LANGUAGE REVIEW</h4><p class="muted">Bounded keyword-assisted review of primary 8-K, S-4 and F-4 documents. Signals are research leads, not legal findings. An agreement is not proof a deal closed.</p><div id="secCorporateEventReviewStatus" class="muted">Loading primary filing review…</div><div class="row"><label for="secCorporateEventReviewFilter">Signal</label><select id="secCorporateEventReviewFilter"><option value="all">All reviewed filings</option><option value="completion">Completion language</option><option value="agreement">Agreement language</option><option value="disposition">Disposition / sale language</option><option value="control_change">Control-change language</option><option value="termination">Termination language</option><option value="none">No targeted phrase found</option></select></div><div id="secCorporateEventReviewRows" class="feedlist"></div></section>
+          <script>
+          (()=>{const root=document.getElementById('secCorporateEventReview');if(!root)return;const status=document.getElementById('secCorporateEventReviewStatus'),rows=document.getElementById('secCorporateEventReviewRows'),filter=document.getElementById('secCorporateEventReviewFilter');const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));fetch('data/sec-corporate-event-document-review-2026.json?'+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(data=>{const draw=()=>{const type=filter.value,items=(data.results||[]).filter(x=>type==='all'||(type==='none'?(x.documentReviewStatus==='reviewed'&&!(x.signals||[]).length):(x.signals||[]).some(s=>s.signal===type))).slice(0,100);status.textContent=(data.reviewed||0)+' primary filings reviewed · '+(data.signalCount||0)+' keyword signals · '+(data.unavailable||0)+' unavailable · bounded sample '+(data.reviewLimit||0)+' of '+(data.sourceLeadCount||0)+' leads';rows.innerHTML=items.length?items.map(x=>{const signals=(x.signals||[]).map(s=>'<div><b>'+esc(s.signal.replace('_',' ').toUpperCase())+'</b><small>'+esc(s.excerpt)+'</small></div>').join('');return '<div class="item"><b>'+esc(x.issuer)+' · '+esc(x.form)+' · '+esc(x.filingDate)+'</b><small>'+esc(x.items||'Filing items not supplied')+' · '+esc(x.leadType||'')+'</small>'+signals+'<div><a href="'+esc(x.url)+'" target="_blank" rel="noopener">Open original SEC filing ↗</a></div><small>'+esc(x.interpretation||x.reason||'Review complete')+'</small></div>'}).join(''):'<div class="muted">No filings match this filter in the bounded review sample.</div>'};draw();filter.addEventListener('change',draw)}).catch(e=>{status.textContent='Primary filing review unavailable: '+e.message;rows.textContent='No transaction conclusion can be drawn from missing data.'})})();
+          </script>
+          """
+              if "</body>" not in html: raise SystemExit("Cannot inject primary SEC review panel")
+              html=html.replace("</body>",block+"\n</body>",1)
+              p.write_text(html)
+          print("Added primary SEC filing transaction-language review panel")
+          PY
       - name: Build dated award and SEC filing research timeline
         run: |
           python3 - <<'PY'
