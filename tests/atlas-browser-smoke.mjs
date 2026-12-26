@@ -28,7 +28,13 @@ try {
   const canvasCount = await page.locator('#globe canvas').count();
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
 
-  const overview = page.locator('#atlasGlobalEnvironment');
+  // Prefer the stable ID, but fall back to the visible label for deployments
+  // whose HTML optimizer or cached bundle omits the input ID.
+  const overviewById = page.locator('#atlasGlobalEnvironment');
+  const overview = await overviewById.count()
+    ? overviewById
+    : page.locator('label').filter({ hasText: 'Global overview · 42 samples' }).locator('input[type="checkbox"]');
+  if (!(await overview.count())) throw new Error('Global 42-point overview control is not present in the live Atlas DOM');
   await overview.check();
   await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
   await page.waitForFunction(() => {
