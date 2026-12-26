@@ -1478,6 +1478,23 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
  body.atlas-globe-mode #globe{height:68vh;min-height:390px}
  .atlas-globe-hint{left:8px;right:8px;bottom:8px;max-width:none}
 }
+
+/* ELITE GLOBE LAYER CONSOLE */
+.atlas-layer-console{position:fixed;z-index:85;left:16px;top:94px;width:min(360px,calc(100vw - 32px));max-height:min(68vh,680px);overflow:auto;padding:13px;border:1px solid rgba(216,181,107,.72);border-radius:14px;background:rgba(5,13,24,.96);box-shadow:0 18px 55px #000b;backdrop-filter:blur(16px);display:none}
+.atlas-layer-console.open{display:block}
+.atlas-layer-console-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.atlas-layer-console-head strong{color:var(--gold);letter-spacing:.1em;font-size:11px}
+.atlas-layer-console .layer-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.atlas-layer-console .layer-buttons button{min-height:42px;text-align:left;background:rgba(20,35,53,.95);border:1px solid #354b63;font-weight:650}
+.atlas-layer-console .layer-buttons button.active{background:linear-gradient(135deg,#765d2d,#3e3423);border-color:var(--gold);box-shadow:inset 0 0 0 1px #d8b56b55}
+.atlas-layer-console #atlasPresets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.atlas-layer-console #atlasPresets button{font-size:11px;padding:8px}
+.atlas-layer-console #layerDetail{font-size:12px;line-height:1.5}
+.atlas-layer-console #layerReliability{font-size:11px;line-height:1.45}
+.atlas-layer-console .layer-status{font-size:11px}
+.atlas-layer-console .atlas-console-note{font-size:11px;color:var(--muted);margin:0 0 10px}
+.atlas-globe-toolbar button[data-atlas-layers]{border-color:var(--gold);background:linear-gradient(135deg,#5a4828,#172337)}
+@media(max-width:700px){.atlas-layer-console{top:126px;left:8px;width:min(340px,calc(100vw - 16px));max-height:58vh}.atlas-layer-console .layer-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script id="bspm-globe-first-script">
 (function(){
@@ -1509,9 +1526,18 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
   const correlationPanel=[...document.querySelectorAll('.panel')].find(p=>p.querySelector('h3')?.textContent.trim()==='GLOBAL INTELLIGENCE CORRELATION ENGINE');
   const feedContent=feedDrawer?.querySelector('.atlas-drawer-content');
   [nasaPanel,correlationPanel].forEach(panel=>{if(feedContent&&panel&&!feedContent.contains(panel))feedContent.appendChild(panel)});
+  const layerHost=byId('atlasLayerButtons')?.closest('.globe-intel');
+  if(layerHost&&!document.querySelector('.atlas-layer-console')){
+   const consolePanel=document.createElement('section');consolePanel.className='atlas-layer-console';consolePanel.id='atlasLayerConsole';consolePanel.setAttribute('aria-label','Globe layer console');
+   consolePanel.innerHTML='<div class="atlas-layer-console-head"><strong>GLOBAL INTELLIGENCE · LAYER CONSOLE</strong><button type="button" data-atlas-console-close aria-label="Close layer console">✕</button></div><p class="atlas-console-note">Switch intelligence overlays on or off. Details and source timing update here—without leaving the globe.</p>';
+   document.body.appendChild(consolePanel);
+   ['atlasLayerButtons','atlasPresets','layerStatus','layerDetail','layerReliability'].forEach(id=>{const el=byId(id);if(el)consolePanel.appendChild(el)});
+   const title=layerHost.querySelector('h3');if(title)title.remove();
+   consolePanel.querySelector('[data-atlas-console-close]').onclick=()=>{consolePanel.classList.remove('open');document.querySelector('[data-atlas-layers]')?.setAttribute('aria-expanded','false')};
+  }
   if(!document.querySelector('.atlas-globe-toolbar')){
    const toolbar=document.createElement('div');toolbar.className='atlas-globe-toolbar';
-   toolbar.innerHTML='<button type="button" data-atlas-menu>☰ Explore</button><button type="button" data-atlas-layers>◈ Layers &amp; tools</button><button type="button" data-atlas-find>⌕ Find a place</button><button type="button" data-atlas-help>✦ How to use this</button><button type="button" data-atlas-home>◎ Reset globe</button>';
+   toolbar.innerHTML='<button type="button" data-atlas-menu>☰ Explore</button><button type="button" data-atlas-layers aria-expanded="false">◈ Layer console</button><button type="button" data-atlas-tools>⚙ Tools</button><button type="button" data-atlas-find>⌕ Find a place</button><button type="button" data-atlas-help>✦ Guide</button><button type="button" data-atlas-home>◎ Reset</button>';
    document.body.appendChild(toolbar);
    const scrim=document.createElement('div');scrim.className='atlas-globe-menu-scrim';document.body.appendChild(scrim);
    const hint=document.createElement('div');hint.className='atlas-globe-hint';hint.innerHTML='<b>Start exploring:</b> drag to rotate · scroll to zoom · click a mapped point to inspect it. Open <b>Layers &amp; tools</b> to turn on more of the Atlas.';
@@ -1519,10 +1545,11 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
    const help=document.createElement('div');help.className='atlas-globe-help';help.innerHTML='<div class="atlas-globe-help-card" role="dialog" aria-modal="true" aria-labelledby="atlasHelpTitle"><h2 id="atlasHelpTitle">Welcome to the BSPM Global Investigative Atlas</h2><p>This is a globe-first intelligence workspace. Start with the Earth, then turn on the information you need.</p><ol><li><b>Move around the Earth.</b> Drag to rotate, scroll or pinch to zoom, and click a location to capture coordinates.</li><li><b>Turn on layers.</b> Open “Layers &amp; tools” for hazards, weather, ocean, economy, defense, environment, space, public safety and research overlays.</li><li><b>Investigate carefully.</b> Open “Explore” for the specialist workspaces, cases, evidence and source reliability tools.</li><li><b>Check the source.</b> A mapped signal is a lead, not proof. Check its timestamp, original source and reliability before drawing conclusions.</li></ol><p class="muted">The Atlas is designed to help you ask better questions—not tell you what to think. Truth requires evidence, context and verification.</p><div class="row" style="justify-content:flex-end"><button type="button" data-atlas-help-close>Back to the globe</button></div></div>';
    document.body.appendChild(help);
   }
-  const menuBtn=document.querySelector('[data-atlas-menu]'),layersBtn=document.querySelector('[data-atlas-layers]'),findBtn=document.querySelector('[data-atlas-find]'),helpBtn=document.querySelector('[data-atlas-help]'),homeBtn=document.querySelector('[data-atlas-home]');
+  const menuBtn=document.querySelector('[data-atlas-menu]'),layersBtn=document.querySelector('[data-atlas-layers]'),toolsBtn=document.querySelector('[data-atlas-tools]'),findBtn=document.querySelector('[data-atlas-find]'),helpBtn=document.querySelector('[data-atlas-help]'),homeBtn=document.querySelector('[data-atlas-home]');
   menuBtn.onclick=()=>document.body.classList.toggle('atlas-menu-open');
   document.querySelector('.atlas-globe-menu-scrim').onclick=()=>document.body.classList.remove('atlas-menu-open');
-  layersBtn.onclick=()=>{const d=document.querySelector('.atlas-advanced-drawer');if(d){d.open=!d.open;d.scrollIntoView({behavior:'smooth',block:'nearest'});}};
+  layersBtn.onclick=()=>{const p=byId('atlasLayerConsole');if(p){const open=!p.classList.contains('open');p.classList.toggle('open',open);layersBtn.setAttribute('aria-expanded',String(open));}};
+  toolsBtn.onclick=()=>{const d=document.querySelector('.atlas-advanced-drawer');if(d){d.open=!d.open;if(d.open)d.scrollIntoView({behavior:'smooth',block:'nearest'});}};
   findBtn.onclick=()=>{const input=byId('globeSearch');input?.scrollIntoView({behavior:'smooth',block:'center'});input?.focus();};
   helpBtn.onclick=()=>document.querySelector('.atlas-globe-help').classList.add('open');
   document.querySelector('[data-atlas-help-close]').onclick=()=>document.querySelector('.atlas-globe-help').classList.remove('open');
