@@ -503,13 +503,20 @@ jobs:
               return sorted(found)
           obligations=quarter_set(quarterly.get("transactions"))
           outlays=quarter_set(quarterly.get("awards"))
-          def qcheck(metric,quarters,errors):
+          errors=(quarterly.get("errors") or [])+(usa.get("annual") or {}).get("errors",[])
+          def qcheck(metric,quarters):
               missingq=sorted({"Q1","Q2","Q3","Q4"}-set(quarters))
               status="pass" if len(quarters)==4 and not errors else ("partial" if quarters or errors else "fail")
-              return {"id":"usa_quarterly_"+metric,"label":"USAspending quarterly "+metric,"status":status,"detail":f"2026 quarters present: {', '.join(quarters) if quarters else 'none'}; missing: {', '.join(missingq) if missingq else 'none'}. "+("Annual comparator is not supplied by this snapshot; no annual reconciliation is claimed." if metric=="obligations" else "Outlays remain separate from obligations; no cross-metric addition or reconciliation is claimed.")}
-          errors=quarterly.get("errors") or []
-          checks.append(qcheck("obligations",obligations,errors))
-          checks.append(qcheck("outlays",outlays,errors))
+              return {"id":"usa_quarterly_"+metric,"label":"USAspending quarterly "+metric,"status":status,"detail":f"2026 quarters present: {', '.join(quarters) if quarters else 'none'}; missing: {', '.join(missingq) if missingq else 'none'}. Quarterly values are reconciled by fiscal year against a same-period annual aggregate when available."}
+          checks.append(qcheck("obligations",obligations))
+          checks.append(qcheck("outlays",outlays))
+          reconciliation=(usa.get("reconciliation") or {}).get("results") or []
+          comparable=[r for r in reconciliation if r.get("status") in ("pass","mismatch")]
+          mismatches=[r for r in comparable if r.get("status")=="mismatch"]
+          unavailable=[r for r in reconciliation if r.get("status")=="not_comparable"]
+          reconciliation_status="fail" if mismatches else ("pass" if comparable and not unavailable and not errors else ("partial" if comparable or unavailable or errors else "fail"))
+          reconciliation_detail="; ".join(f"FY{r.get('fiscal_year')} {r.get('metric')}: quarter sum {r.get('quarter_sum')}, annual {r.get('annual_total')}, difference {r.get('difference')} ({r.get('status')})" for r in reconciliation) or "No same-period annual/quarterly comparisons returned."
+          checks.append({"id":"usa_annual_quarter_reconciliation","label":"USAspending annual ↔ quarterly reconciliation","status":reconciliation_status,"detail":reconciliation_detail+" Comparisons use the same action-date range and award-code groups; obligations and outlays are tested separately. Differences may reflect provider aggregation/rounding; mismatches require investigation, not automatic correction."})
           fed_tables=fed.get("tables") or []
           fed_periods=sorted(set(p for table in fed_tables for p in (table.get("periods") or []) if ":Q" in p))
           checks.append({"id":"fed_z1","label":"Federal Reserve Z.1 cache","status":"pass" if fed.get("status")=="ok" and fed_tables else "fail","detail":f"{len(fed_tables)} tables; release {fed.get('release') or 'not supplied'}; latest quarterly period {fed_periods[-1] if fed_periods else 'not identified'}. Quarterly release data, not live transactions."})
