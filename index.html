@@ -101,6 +101,13 @@ button,input,select,textarea{background-color:rgba(7,17,30,.62)}
 <div id="awardSecCrosswalkStatus" class="muted" aria-live="polite">Loading the latest published crosswalk…</div>
 <div id="awardSecCrosswalkResults" class="feedlist"></div>
 </div>
+<div class="panel" id="awardSecTimeline" style="margin-top:14px">
+<h4>FEDERAL AWARD ↔ SEC FILING TIMELINE</h4>
+<p class="muted">Chronological overlay of award base-obligation records and SEC filing metadata for candidate issuers. Filing types and dates are evidence pointers, not verified merger or ownership events.</p>
+<div class="row"><label for="awardSecTimelineFilter">Timeline filter</label><select id="awardSecTimelineFilter"><option value="all">All event types</option><option value="sec_filing">SEC filings</option><option value="federal_award">Federal award records</option></select></div>
+<div id="awardSecTimelineStatus" class="muted" aria-live="polite">Loading dated research events…</div>
+<div id="awardSecTimelineRows" class="feedlist"></div>
+</div>
 <div id="secLinkResults" class="feedlist"></div>
 <div class="panel" id="secAwardEvidenceBridge" style="margin-top:16px;border:1px solid rgba(216,181,107,.45)">
 <h3>AWARD ↔ SEC EVIDENCE BRIDGE</h3>
@@ -2009,12 +2016,13 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
 </script>
 
 <script>
-(()=>{const status=document.getElementById("awardSecCrosswalkStatus"),results=document.getElementById("awardSecCrosswalkResults");if(!status||!results)return;
+(()=>{const status=document.getElementById("awardSecCrosswalkStatus"),results=document.getElementById("awardSecCrosswalkResults"),timelineStatus=document.getElementById("awardSecTimelineStatus"),timelineRows=document.getElementById("awardSecTimelineRows"),timelineFilter=document.getElementById("awardSecTimelineFilter");if(!status||!results)return;
 const escText=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 Promise.all([
  fetch("data/award-sec-candidates-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Crosswalk HTTP "+r.status);return r.json()}),
- fetch("data/sec-filing-history-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("SEC filing history HTTP "+r.status);return r.json()})
-]).then(([data,filings])=>{
+ fetch("data/sec-filing-history-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("SEC filing history HTTP "+r.status);return r.json()}),
+ fetch("data/award-sec-timeline-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Timeline HTTP "+r.status);return r.json()})
+]).then(([data,filings,timeline])=>{
  status.textContent="Period "+(data.period?.start||"2026-01-01")+" to "+(data.period?.end||"2026-12-25")+" · "+Number(data.recordsScanned||0).toLocaleString()+" award records scanned · "+Number(data.candidateCount||0).toLocaleString()+" name-match candidates · SEC filing histories "+Number(filings.successful||0)+"/"+Number(filings.candidateIssuers||0)+" issuers · retrieved "+(filings.retrieved||"time unavailable");
  const rows=(data.candidates||[]).slice(0,100);
  results.innerHTML=rows.length?rows.map(x=>{
@@ -2024,7 +2032,16 @@ Promise.all([
   return '<div class="item"><b>'+escText(x.recipient||"Recipient")+' ↔ '+escText(x.issuer||"SEC issuer")+'</b><small>'+escText(x.category)+' · Award '+escText(x.awardId)+' · UEI '+escText(x.uei||"not supplied")+' · '+escText(x.matchType)+' · CIK '+escText(x.cik)+' · '+escText(x.ticker||"no ticker")+'</small><small>'+escText(x.description||"")+' · Base obligation '+escText(x.baseObligationDate||"not supplied")+'</small><div><a href="'+escText(x.awardUrl)+'" target="_blank" rel="noopener">USAspending award ↗</a> · <a href="'+escText(x.secUrl)+'" target="_blank" rel="noopener">SEC issuer ↗</a></div>'+filingHtml+(archives?'<small>Older SEC archive ranges available: '+archives+'</small>':'')+'<small>Candidate only — filings may document corporate events, but verify the legal relationship and relevant filing text.</small></div>';
  }).join(""):'<div class="muted">No exact-name candidates in the current bounded snapshot. This does not mean no corporate relationship exists.</div>';
  if((data.candidates||[]).length>100)results.insertAdjacentHTML("beforeend",'<div class="muted">Showing first 100 of '+Number(data.candidateCount).toLocaleString()+' candidates. The machine-readable JSON contains the full generated candidate list.</div>');
-}).catch(error=>{status.textContent="Crosswalk or SEC filing history unavailable: "+error.message;results.textContent="No filing history was loaded; this is not evidence that no corporate relationship exists."});
+
+ if(timelineStatus&&timelineRows){
+  const fmt=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const draw=()=>{const selected=timelineFilter?.value||"all",events=(timeline.events||[]).filter(e=>selected==="all"||e.kind===selected).slice(0,150);
+   timelineStatus.textContent=Number(timeline.eventCount||0).toLocaleString()+" dated events · "+Number(timeline.secFilingEvents||0).toLocaleString()+" SEC filing records · "+Number(timeline.federalAwardEvents||0).toLocaleString()+" award records · generated "+(timeline.generated||"timestamp unavailable")+". Showing up to 150 matching events.";
+   timelineRows.innerHTML=events.length?events.map(e=>{const heading=e.kind==="sec_filing"?(e.issuer||"SEC issuer")+" · "+(e.label||e.form):(e.recipient||"Award recipient")+" · "+(e.label||"Federal award");const details=e.kind==="sec_filing"?"Filed "+(e.date||"unknown")+" · Report period "+(e.eventDate||"not supplied")+" · Form "+(e.form||"not supplied")+" · CIK "+(e.cik||"")+(e.ticker?" · "+e.ticker:"")+" · Candidate award links "+(e.linkedAwardCount||0):"Base obligation "+(e.date||"unknown")+" · Award "+(e.awardId||"")+" · UEI "+(e.uei||"not supplied")+" · Agency "+(e.agency||"not supplied")+" · "+(e.category||"");const links=e.kind==="sec_filing"?(e.filingUrl?'<a href="'+fmt(e.filingUrl)+'" target="_blank" rel="noopener">Open SEC filing ↗</a>':''):(e.candidateIssuers||[]).map(x=>'<a href="'+fmt(x.secUrl)+'" target="_blank" rel="noopener">'+fmt(x.name)+' SEC profile ↗</a>').join(" · ");return '<div class="item"><b>'+fmt(e.date)+' · '+fmt(heading)+'</b><small>'+fmt(details)+'</small><div>'+links+'</div><small>'+fmt(e.evidenceStatus||"Source metadata; verify primary documents.")+'</small></div>'}).join(""):'<div class="muted">No events for this filter in the current bounded snapshot.</div>';
+  };
+  draw();timelineFilter?.addEventListener("change",draw);
+ }
+}).catch(error=>{status.textContent="Crosswalk, filing history or timeline unavailable: "+error.message;results.textContent="No filing history was loaded; this is not evidence that no corporate relationship exists."});
 })();
 </script>
 <!-- BSPM SEC AWARD LINK DESK: END --><!-- BSPM HISTORICAL RECONCILIATION EXPLORER: BEGIN -->
