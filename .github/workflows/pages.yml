@@ -652,6 +652,44 @@ jobs:
           print("SEC filing history:",output["status"],"candidate issuers:",len(issuers),"successful:",output["successful"],"failed:",output["failed"],"relevant filings:",sum(len(x.get("recentRelevantFilings",[])) for x in output["issuers"].values()))
           if not output["successful"]: raise SystemExit("No SEC filing histories retrieved")
           PY
+      - name: Build dated award and SEC filing research timeline
+        run: |
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          root=Path("_site/data")
+          usa=json.loads((root/"usaspending-2026.json").read_text())
+          cross=json.loads((root/"award-sec-candidates-2026.json").read_text())
+          filings=json.loads((root/"sec-filing-history-2026.json").read_text())
+          issuer_awards={}
+          for item in cross.get("candidates",[]):
+              cik=str(item.get("cik") or "").zfill(10)
+              if cik: issuer_awards.setdefault(cik,[]).append(item)
+          events=[]; seen=set()
+          labels={"10-K":"Annual report","10-Q":"Quarterly report","8-K":"Current report / material event filing","S-4":"Business combination registration filing","F-4":"Foreign business combination registration filing","DEF 14A":"Proxy statement","SC 13D":"Beneficial ownership disclosure","SC 13D/A":"Amended beneficial ownership disclosure","SC 13G":"Beneficial ownership disclosure","SC 13G/A":"Amended beneficial ownership disclosure","20-F":"Foreign issuer annual report","6-K":"Foreign issuer current report","424B3":"Prospectus filing","424B5":"Prospectus supplement"}
+          for cik,issuer in (filings.get("issuers") or {}).items():
+              linked=issuer_awards.get(cik,[])
+              for filing in issuer.get("recentRelevantFilings",[]):
+                  date=filing.get("filingDate")
+                  if not date: continue
+                  key=(cik,filing.get("accession"),date)
+                  if key in seen: continue
+                  seen.add(key)
+                  events.append({"date":date,"eventDate":filing.get("reportDate") or date,"kind":"sec_filing","form":filing.get("form"),"label":labels.get(filing.get("form"),"SEC filing"),"issuer":issuer.get("name"),"cik":cik,"ticker":linked[0].get("ticker") if linked else None,"filingUrl":filing.get("url"),"accession":filing.get("accession"),"linkedAwardCount":len(linked),"awardIds":list(dict.fromkeys(x.get("awardId") for x in linked if x.get("awardId")))[:10],"evidenceStatus":"filing metadata; inspect primary filing and exhibits"})
+          for category in usa.get("categories",[]):
+              for award in category.get("records",[]):
+                  date=award.get("Base Obligation Date") or award.get("base_obligation_date")
+                  if not date: continue
+                  name=award.get("Recipient Name") or award.get("recipient_name") or "Recipient not supplied"
+                  aid=award.get("Award ID") or award.get("award_id") or ""
+                  linked=[x for x in cross.get("candidates",[]) if str(x.get("awardId") or "")==str(aid)]
+                  events.append({"date":date,"eventDate":date,"kind":"federal_award","label":"Federal award base-obligation record","recipient":name,"awardId":aid,"uei":award.get("Recipient UEI") or award.get("recipient_uei"),"agency":award.get("Awarding Agency") or award.get("awarding_agency"),"category":category.get("label"),"awardUrl":"https://www.usaspending.gov/search","candidateIssuers":[{"name":x.get("issuer"),"ticker":x.get("ticker"),"cik":x.get("cik"),"secUrl":x.get("secUrl")} for x in linked],"evidenceStatus":"award record date; award amount/value is not necessarily cash outlay"})
+          events.sort(key=lambda x:(x.get("date") or "",x.get("kind") or ""),reverse=True)
+          out={"schema":"bspm-award-sec-timeline-v1","status":"ok" if events else "partial","generated":datetime.now(timezone.utc).isoformat(),"period":{"start":"2026-01-01","end":"2026-12-25"},"eventCount":len(events),"secFilingEvents":sum(x["kind"]=="sec_filing" for x in events),"federalAwardEvents":sum(x["kind"]=="federal_award" for x in events),"events":events,"limitations":["SEC submissions metadata identifies filing dates and forms; it does not extract or prove merger, ownership, subsidiary or control events from filing text.","Award-recipient to issuer links are name-match candidates only, not verified legal relationships.","The award dataset is capped at 500 records per category and may omit additional records.","Filing date and report date are different; both are retained where supplied.","A federal award's base obligation date is not proof of payment on that date."]}
+          (root/"award-sec-timeline-2026.json").write_text(json.dumps(out,separators=(",",":")))
+          print("Award/SEC timeline:",out["status"],"events:",len(events),"SEC filings:",out["secFilingEvents"],"award records:",out["federalAwardEvents"])
+          PY
       - name: Build Atlas data integrity audit
         run: |
           python3 - <<'PY'
