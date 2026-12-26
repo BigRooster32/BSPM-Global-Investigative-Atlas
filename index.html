@@ -542,7 +542,7 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
   }));
   return output;
  };
- let responses=[],failures=[],snapshotUsed=false,snapshotRetrieved='',snapshotUrl='data/usaspending-2026.json';
+ let responses=[],failures=[],snapshotUsed=false,snapshotRetrieved='',snapshotQuarterly=null,snapshotUrl='data/usaspending-2026.json';
  const useSnapshot=selectedPeriod.start==='2026-01-01'&&selectedPeriod.end==='2026-12-25';
  if(useSnapshot){
   try{
@@ -550,7 +550,7 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    if(!response.ok)throw new Error('Atlas snapshot HTTP '+response.status);
    const snapshot=await response.json();
    if(!snapshot||snapshot.period?.start!=='2026-01-01'||snapshot.period?.end!=='2026-12-25'||!Array.isArray(snapshot.categories))throw new Error('Atlas snapshot metadata or category list is invalid');
-   snapshotRetrieved=snapshot.retrieved||'';
+   snapshotRetrieved=snapshot.retrieved||'';snapshotQuarterly=snapshot.quarterly||null;
    responses=snapshot.categories.filter(category=>category.pagesFetched>0).map(category=>{
     const search=searches.find(item=>item.label===category.label);
     return search?{search,records:Array.isArray(category.records)?category.records:[],pagesFetched:Number(category.pagesFetched)||0,hasMore:!!category.hasMore,payload:null,upstreamHttp:category.httpStatus||null,snapshot:true}:null;
@@ -604,14 +604,20 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    if(failed)throw failed.reason;
    return settledGroups.map(result=>result.value);
   };
-  const transactionGroups=await fetchQuarterly('transactions');
-  const awardGroupsForOutlays=await fetchQuarterly('awards');
   const combineQuarterly=(groups,field)=>{const totals=new Map();groups.flat().forEach(item=>{const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');if(!totals.has(key))totals.set(key,{time_period:item.time_period,value:0,reported:false});const target=totals.get(key);if(item[field]!==null&&item[field]!==undefined){target.value+=Number(item[field])||0;target.reported=true}});return [...totals.values()]};
-  const obligationRows=combineQuarterly(transactionGroups,'aggregated_amount');
-  const outlayRows=combineQuarterly(awardGroupsForOutlays,'total_outlays');
+    const money=value=>value===null||value===undefined?'Not reported':Number(value).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+  let obligationRows,outlayRows;
+  if(snapshotUsed&&snapshotQuarterly){
+   obligationRows=combineQuarterly([snapshotQuarterly.transactions||[]],'aggregated_amount');
+   outlayRows=combineQuarterly([snapshotQuarterly.awards||[]],'total_outlays');
+  }else{
+   const transactionGroups=await fetchQuarterly('transactions');
+   const awardGroupsForOutlays=await fetchQuarterly('awards');
+   obligationRows=combineQuarterly(transactionGroups,'aggregated_amount');
+   outlayRows=combineQuarterly(awardGroupsForOutlays,'total_outlays');
+  }
   const outlayMap=new Map(outlayRows.map(item=>[String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||''),item]));
-  const money=value=>value===null||value===undefined?'Not reported':Number(value).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
-  quarterRollupText=obligationRows.length?obligationRows.sort((a,b)=>String(a.time_period?.fiscal_year).localeCompare(String(b.time_period?.fiscal_year))||Number(a.time_period?.quarter)-Number(b.time_period?.quarter)).map(item=>{const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||''),outlay=outlayMap.get(key);return 'FY'+String(item.time_period?.fiscal_year||'?')+' Q'+String(item.time_period?.quarter||'?')+': transaction obligations '+(item.reported?money(item.value):'Not reported')+' · award-level reported outlays '+(outlay?.reported?money(outlay.value):'Not reported')}).join(' | '):'No quarterly transaction totals returned for this period.';
+    quarterRollupText=obligationRows.length?obligationRows.sort((a,b)=>String(a.time_period?.fiscal_year).localeCompare(String(b.time_period?.fiscal_year))||Number(a.time_period?.quarter)-Number(b.time_period?.quarter)).map(item=>{const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||''),outlay=outlayMap.get(key);return 'FY'+String(item.time_period?.fiscal_year||'?')+' Q'+String(item.time_period?.quarter||'?')+': transaction obligations '+(item.reported?money(item.value):'Not reported')+' · award-level reported outlays '+(outlay?.reported?money(outlay.value):'Not reported')}).join(' | '):'No quarterly transaction totals returned for this period.';
  }catch(rollupError){quarterRollupText='Quarterly totals partially or fully unavailable: '+String(rollupError.message||rollupError).slice(0,220)}
 
 
