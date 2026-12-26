@@ -238,6 +238,28 @@ jobs:
           print("Synchronized SEC filing-history links in the deployed corporate registry")
           PY
           test -f _site/index.html
+      - name: Sync direct NWS alert links into deployed Atlas bundle
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          def sync(pattern, label):
+              global target
+              match = re.search(pattern, source, re.S)
+              if not match:
+                  raise SystemExit(f"NWS sync source missing: {label}")
+              replacement = match.group(0)
+              target, count = re.subn(pattern, lambda _: replacement, target, count=1, flags=re.S)
+              if count != 1:
+                  raise SystemExit(f"NWS sync target missing: {label}")
+          sync(r"function nwsAlertSourceUrl\(feature\)\{.*?\}\nasync function loadAlerts\(\)\{.*?(?=async function loadGlobalHazards\(\)\{)", "NWS alert loader")
+          sync(r"function updatePriorityAlert\(\)\{.*?(?=async function loadNasaEarthEvents\(\)\{)", "priority alert link")
+          target_path.write_text(target)
+          print("Synchronized direct NWS alert links into deployed Atlas bundle")
+          PY
       - name: Build server-side USAspending snapshot for the Atlas
         run: |
           mkdir -p _site/data
