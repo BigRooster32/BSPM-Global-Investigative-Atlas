@@ -298,6 +298,7 @@ jobs:
                 break
             output["categories"].append(category)
           quarterly={"transactions":[],"awards":[],"errors":[]}
+          annual={"transactions":[],"awards":[],"errors":[]}
           award_groups=[
             ["A","B","C","D"],
             ["IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
@@ -306,20 +307,45 @@ jobs:
             ["09","11","-1","F005","F008","F009","F010"],
             ["07","08","F003","F004"],
           ]
-          quarter_endpoint="https://api.usaspending.gov/api/v2/search/spending_over_time/"
-          for level in ("transactions","awards"):
-            for codes in award_groups:
-              body={"group":"quarter","spending_level":level,"filters":{"award_type_codes":codes,"time_period":[{"start_date":"2026-01-01","end_date":"2026-12-25","date_type":"action_date"}]}}
-              try:
-                req=Request(quarter_endpoint,data=json.dumps(body).encode(),headers={"Content-Type":"application/json","Accept":"application/json","User-Agent":"BSPM-Global-Investigative-Atlas/1.0"})
-                with urlopen(req,timeout=35) as response:
-                  payload=json.loads(response.read().decode("utf-8"))
-                rows=payload.get("results") if isinstance(payload.get("results"),list) else []
-                quarterly[level].extend(rows)
-              except Exception as exc:
-                quarterly["errors"].append(level+" "+"/".join(codes)+": "+str(exc)[:400])
+          rollup_endpoint="https://api.usaspending.gov/api/v2/search/spending_over_time/"
+          def collect_rollups(target,group):
+            for level in ("transactions","awards"):
+              for codes in award_groups:
+                body={"group":group,"spending_level":level,"filters":{"award_type_codes":codes,"time_period":[{"start_date":"2026-01-01","end_date":"2026-12-25","date_type":"action_date"}]}}
+                try:
+                  req=Request(rollup_endpoint,data=json.dumps(body).encode(),headers={"Content-Type":"application/json","Accept":"application/json","User-Agent":"BSPM-Global-Investigative-Atlas/1.0"})
+                  with urlopen(req,timeout=35) as response:
+                    payload=json.loads(response.read().decode("utf-8"))
+                  rows=payload.get("results") if isinstance(payload.get("results"),list) else []
+                  target[level].extend(rows)
+                except Exception as exc:
+                  target["errors"].append(group+" "+level+" "+"/".join(codes)+": "+str(exc)[:400])
+          collect_rollups(quarterly,"quarter")
+          collect_rollups(annual,"fiscal_year")
+          def totals_by_fy(rows,field):
+            totals={}
+            for row in rows:
+              period=row.get("time_period") or {}
+              fy=str(period.get("fiscal_year") or "")
+              value=row.get(field)
+              if not fy or value is None: continue
+              totals[fy]=totals.get(fy,0.0)+float(value)
+            return totals
+          reconciliations=[]
+          for level,field in (("transactions","aggregated_amount"),("awards","total_outlays")):
+            quarter_totals=totals_by_fy(quarterly[level],field)
+            annual_totals=totals_by_fy(annual[level],field)
+            for fy in sorted(set(quarter_totals)|set(annual_totals)):
+              qvalue=quarter_totals.get(fy)
+              avalue=annual_totals.get(fy)
+              delta=(qvalue-avalue) if qvalue is not None and avalue is not None else None
+              tolerance=max(1.0,abs(avalue or 0)*0.000001) if avalue is not None else 1.0
+              reconciliations.append({"fiscal_year":fy,"metric":"obligations" if level=="transactions" else "outlays","quarter_sum":qvalue,"annual_total":avalue,"difference":delta,"tolerance":tolerance,"status":"pass" if delta is not None and abs(delta)<=tolerance else ("mismatch" if delta is not None else "not_comparable")})
           output["quarterly"]=quarterly
-          print("USAspending quarterly rollups: transaction rows",len(quarterly["transactions"]),"award/outlay rows",len(quarterly["awards"]),"errors",len(quarterly["errors"]))
+          output["annual"]=annual
+          output["reconciliation"]={"method":"Sum quarter-group results by fiscal_year and compare with fiscal_year-group result using the same award-code groups, action-date filter, date range, and measure.","period":{"start":"2026-01-01","end":"2026-12-25","date_type":"action_date"},"results":reconciliations}
+          print("USAspending rollups: quarterly transaction",len(quarterly["transactions"]),"quarterly award/outlay",len(quarterly["awards"]),"annual transaction",len(annual["transactions"]),"annual award/outlay",len(annual["awards"]),"errors",len(quarterly["errors"])+len(annual["errors"]))
+          print("USAspending reconciliation:",[(x["fiscal_year"],x["metric"],x["status"],x["difference"]) for x in reconciliations])
           succeeded=sum(1 for c in output["categories"] if c["pagesFetched"]>0 and not c["error"])
           output["status"]="ok" if succeeded==len(specs) else ("partial" if succeeded else "unavailable")
           output["categoriesSucceeded"]=succeeded
