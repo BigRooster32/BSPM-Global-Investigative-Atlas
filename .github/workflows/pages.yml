@@ -59,6 +59,26 @@ jobs:
               target_path.write_text(target)
           PY
 
+          # Sync the verified USAspending award renderer into the ZIP-based Pages app.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start_marker = "async function renderGovernmentSpendingGlobe(expectedVersion){"
+          end_marker = "async function renderActiveAtlasLayers(){"
+          ss = source.find(start_marker)
+          se = source.find(end_marker, ss)
+          ts = target.find(start_marker)
+          te = target.find(end_marker, ts)
+          if min(ss, se, ts, te) < 0:
+              raise SystemExit("USAspending renderer sync failed: source or deployed function boundary missing")
+          renderer = source[ss:se]
+          target = target[:ts] + renderer + target[te:]
+          target_path.write_text(target)
+          print("Synchronized current USAspending renderer into deployed Atlas bundle")
+          PY
+
           # Sync the workspace-guide audit correction into the ZIP-based Pages app.
           python3 - <<'PY'
           from pathlib import Path
