@@ -523,7 +523,7 @@ jobs:
                   period=row.get("time_period") or {}
                   fy=str(period.get("fiscal_year") or "")
                   q=str(period.get("quarter") or "")
-                  if fy in {"2026","2027"} and q in {"1","2","3","4"}: found.add("FY"+fy+" Q"+q)
+                  if fy in {"2024","2025","2026","2027"} and q in {"1","2","3","4"}: found.add("FY"+fy+" Q"+q)
               return sorted(found)
           expected_periods={"FY2024 Q2","FY2024 Q3","FY2024 Q4","FY2025 Q1","FY2025 Q2","FY2025 Q3","FY2025 Q4","FY2026 Q1","FY2026 Q2","FY2026 Q3","FY2026 Q4","FY2027 Q1"}
           obligations=quarter_set(quarterly.get("transactions"))
