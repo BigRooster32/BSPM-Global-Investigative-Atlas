@@ -192,6 +192,22 @@ jobs:
           target_path.write_text(target)
           print("Synchronized SEC award recipient linkage desk into deployed Atlas")
           PY
+          # Sync SEC filing-history links in the corporate registry into the ZIP-based Pages app.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          pattern = r"function renderCorporateEntities\\(\\)\\{.*?(?=function attachCorporateEntity\\(id\\)\\{)"
+          src = re.search(pattern, source, re.S)
+          dst = re.search(pattern, target, re.S)
+          if not src or not dst:
+              raise SystemExit("Corporate registry renderer sync failed: function boundary missing")
+          target = target[:dst.start()] + src.group(0) + target[dst.end():]
+          target_path.write_text(target)
+          print("Synchronized SEC filing-history links in the deployed corporate registry")
+          PY
           test -f _site/index.html
       - name: Refresh official Federal Reserve Z.1 sector data
         run: |
