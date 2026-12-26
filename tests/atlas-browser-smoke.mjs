@@ -55,10 +55,23 @@ try {
   });
   await page.waitForFunction(() => document.querySelector('#atlasGlobalEnvironment')?.checked === true, null, { timeout: 10000 });
   await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="weather"]')?.click());
-  await page.waitForFunction(() => {
-    const text = document.querySelector('#layerDetail')?.textContent || '';
-    return !text.includes('Loading selected') && /weather.*usable weather samples/i.test(text);
-  }, null, { timeout: 90000 });
+  try {
+    await page.waitForFunction(() => {
+      const text = document.querySelector('#layerDetail')?.textContent || '';
+      return !text.includes('Loading selected') && /weather.*usable weather samples/i.test(text);
+    }, null, { timeout: 90000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      layerDetail: document.querySelector('#layerDetail')?.innerText || null,
+      layerStatus: document.querySelector('#layerStatus')?.innerText || null,
+      weatherButton: document.querySelector('#atlasLayerButtons button[data-layer="weather"]')?.outerHTML || null,
+      weatherActive: document.querySelector('#atlasLayerButtons button[data-layer="weather"]')?.className || null,
+      overviewChecked: document.querySelector('#atlasGlobalEnvironment')?.checked ?? null,
+      reliability: document.querySelector('#layerReliability')?.innerText || null,
+      feedHealth: document.querySelector('#liveFeedHealthDetails')?.innerText || null
+    }));
+    throw new Error('Weather overlay did not reach its expected summary. Browser diagnostic: ' + JSON.stringify(diagnostic) + '; cause: ' + error.message);
+  }
 
   const weatherText = await page.locator('#layerDetail').innerText();
   const weatherMatch = weatherText.match(/(\d+)\/42 usable weather samples/i);
@@ -71,10 +84,23 @@ try {
 
   await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
   await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="ocean"]')?.click());
-  await page.waitForFunction(() => {
-    const text = document.querySelector('#layerDetail')?.textContent || '';
-    return !text.includes('Loading selected') && /ocean.*usable marine samples/i.test(text);
-  }, null, { timeout: 90000 });
+  try {
+    await page.waitForFunction(() => {
+      const text = document.querySelector('#layerDetail')?.textContent || '';
+      return !text.includes('Loading selected') && /ocean.*usable marine samples/i.test(text);
+    }, null, { timeout: 90000 });
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => ({
+      layerDetail: document.querySelector('#layerDetail')?.innerText || null,
+      layerStatus: document.querySelector('#layerStatus')?.innerText || null,
+      oceanButton: document.querySelector('#atlasLayerButtons button[data-layer="ocean"]')?.outerHTML || null,
+      oceanActive: document.querySelector('#atlasLayerButtons button[data-layer="ocean"]')?.className || null,
+      overviewChecked: document.querySelector('#atlasGlobalEnvironment')?.checked ?? null,
+      reliability: document.querySelector('#layerReliability')?.innerText || null,
+      feedHealth: document.querySelector('#liveFeedHealthDetails')?.innerText || null
+    }));
+    throw new Error('Ocean overlay did not reach its expected summary. Browser diagnostic: ' + JSON.stringify(diagnostic) + '; cause: ' + error.message);
+  }
 
   const oceanText = await page.locator('#layerDetail').innerText();
   const oceanMatch = oceanText.match(/(\d+)\/42 usable marine samples/i);
