@@ -515,15 +515,16 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
  if(!responses.length) {const error=new Error('All USAspending award categories failed: '+failures.map(f=>f.category+' ('+f.message+')').join(' · '));error.httpStatus=failures.find(f=>f.httpStatus)?.httpStatus||0;throw error}
  const records=responses.flatMap(result=>result.records.map(row=>({...row,__amountField:result.search.amountField,__searchType:result.search.label})));
  const totalReturned=records.length,hasNext=responses.some(result=>result.hasMore),pageSummary=responses.map(r=>r.search.label+': '+r.records.length+' records / '+r.pagesFetched+' page(s)'+(r.hasMore?' (more available; capped for map performance)':''));
- const quarterRollup={1:{count:0,value:0,valueCount:0},2:{count:0,value:0,valueCount:0},3:{count:0,value:0,valueCount:0},4:{count:0,value:0,valueCount:0}};
- records.forEach(row=>{
-  const date=String(row['Base Obligation Date']||''),month=Number(date.slice(5,7)),quarter=month>=1&&month<=12?Math.ceil(month/3):0;
-  if(!quarter)return;
-  const bucket=quarterRollup[quarter],raw=row[row.__amountField];
-  bucket.count++;
-  if(raw!==null&&raw!==undefined&&raw!==''&&Number.isFinite(Number(raw))){bucket.value+=Number(raw);bucket.valueCount++}
- });
- const quarterRollupText=Object.entries(quarterRollup).map(([q,b])=>'Q'+q+': '+b.count+' award records · '+(b.valueCount?b.value.toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0})+' combined reported award/loan values':'value not supplied')).join(' | ');
+ let quarterRollupText='Quarterly transaction totals unavailable; see USAspending source.';
+ try{
+  const rollupResponse=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:'transactions',subawards:false,filters:{award_type_codes:['A','B','C','D','IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E','02','03','04','05','06','09','10','11','07','08'],time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]}})});
+  const rollupRaw=await rollupResponse.text();
+  if(!rollupResponse.ok)throw new Error('HTTP '+rollupResponse.status+' · '+rollupRaw.slice(0,300));
+  const rollupPayload=JSON.parse(rollupRaw),rollupRows=Array.isArray(rollupPayload.results)?rollupPayload.results:[];
+  const money=value=>value===null||value===undefined?'Not reported':Number(value).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+  quarterRollupText=rollupRows.length?rollupRows.map(item=>'Q'+String(item.time_period?.quarter??'?')+': obligations '+money(item.aggregated_amount)+' · outlays '+money(item.total_outlays)).join(' | '):'No quarterly transaction totals returned for this period.';
+ }catch(rollupError){quarterRollupText='Quarterly transaction totals unavailable: '+String(rollupError.message||rollupError).slice(0,180)}
+
 
  reliabilityResults.usaspending={ok:failures.length===0,partial:failures.length>0,cors:false,http:200,ms:Math.round(performance.now()-requestStarted),checked:requestChecked,at:requestAt,dataTime:'',message:'HTTP 200 · '+totalReturned+' individual award records · '+pageSummary.join(', ')+(failures.length?' · '+failures.length+' category request(s) failed: '+failures.map(f=>f.category+' '+f.message).join(' | '):' · all '+responses.length+' categories returned valid JSON')+(hasNext?' · additional pages available':'')};
  if(expectedVersion!==atlasRenderVersion||!activeAtlasLayers.has('govmoney'))return {count:0,message:'Government Money layer selection changed before the award records returned.'};
