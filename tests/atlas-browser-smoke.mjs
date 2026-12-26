@@ -28,14 +28,21 @@ try {
   const canvasCount = await page.locator('#globe canvas').count();
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
 
-  // Prefer the stable ID, but fall back to the visible label for deployments
-  // whose HTML optimizer or cached bundle omits the input ID.
-  const overviewById = page.locator('#atlasGlobalEnvironment');
-  const overview = await overviewById.count()
-    ? overviewById
-    : page.locator('label').filter({ hasText: 'Global overview · 42 samples' }).locator('input[type="checkbox"]');
-  if (!(await overview.count())) throw new Error('Global 42-point overview control is not present in the live Atlas DOM');
-  await overview.check();
+  // Locate the checkbox by its rendered ancestor text rather than an ID
+  // or label selector; the deployed HTML optimizer can rewrite form markup.
+  const overviewIndex = await page.locator('input[type="checkbox"]').evaluateAll(inputs =>
+    inputs.findIndex(input => {
+      const labelText = input.closest('label')?.innerText || input.parentElement?.innerText || '';
+      return labelText.includes('Global overview') && labelText.includes('42 samples');
+    })
+  );
+  if (overviewIndex < 0) {
+    const controls = await page.locator('input[type="checkbox"]').evaluateAll(inputs =>
+      inputs.map(input => ({ id: input.id, type: input.type, parent: input.parentElement?.innerText || '', outer: input.outerHTML }))
+    );
+    throw new Error('Global 42-point overview checkbox not found. Live checkbox controls: ' + JSON.stringify(controls));
+  }
+  await page.locator('input[type="checkbox"]').nth(overviewIndex).check();
   await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
   await page.waitForFunction(() => {
     const text = document.querySelector('#layerDetail')?.textContent || '';
