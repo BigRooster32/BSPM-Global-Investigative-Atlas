@@ -775,6 +775,7 @@ jobs:
           crosswalk=load("award-sec-candidates-2026.json") or {}
           secfilings=load("sec-filing-history-2026.json") or {}
           timeline=load("award-sec-timeline-2026.json") or {}
+          relationships=load("sec-subsidiary-relationships-2026.json") or {}
           checks=[]
           categories=usa.get("categories") or []
           expected={"contracts","indefinite-delivery contracts","grants","other financial assistance","direct payments and other assistance","loans"}
@@ -835,6 +836,10 @@ jobs:
           timeline_events=int(timeline.get("eventCount") or 0)
           timeline_status="pass" if timeline.get("status")=="ok" and timeline_events>0 else ("partial" if timeline else "fail")
           checks.append({"id":"award_sec_timeline","label":"Dated federal award and SEC filing timeline","status":timeline_status,"detail":f"{timeline_events:,} events: {int(timeline.get('secFilingEvents') or 0):,} SEC filing metadata records and {int(timeline.get('federalAwardEvents') or 0):,} award base-obligation records. Generated {timeline.get('generated') or 'unknown'}. This is a dated evidence index, not proof of corporate events or award payment."})
+          rel_count=int(relationships.get("relationshipCount") or 0)
+          lead_count=int(relationships.get("eventLeadCount") or 0)
+          rel_status="pass" if relationships.get("status")=="ok" and (rel_count or lead_count) else ("partial" if relationships else "fail")
+          checks.append({"id":"sec_subsidiary_evidence","label":"SEC disclosed subsidiary and corporate-event evidence","status":rel_status,"detail":f"{rel_count:,} Exhibit 21 subsidiary rows and {lead_count:,} unreviewed 8-K / S-4 / F-4 filing leads across {int(relationships.get('issuerCount') or 0):,} issuers. This is extracted disclosure evidence and filing leads, not verified awardee identity or a conclusion that a merger occurred."})
           severe=[c for c in checks if c["status"]=="fail"]
           partial=[c for c in checks if c["status"] not in ("pass",)]
           output={"schema":"bspm-atlas-integrity-v1","generated":datetime.now(timezone.utc).isoformat(),"period":{"start":"2024-01-01","end":"2026-12-25"},"status":"fail" if severe else ("partial" if partial else "pass"),"summary":{"checks":len(checks),"passed":sum(c["status"]=="pass" for c in checks),"partial_or_bounded":len(partial),"failed":len(severe)},"checks":checks,"interpretation":["USAspending award snapshot is capped at 500 records per category and may omit additional pages.","Quarterly obligations and award-level outlays are different measures.","No annual-vs-quarterly reconciliation is claimed where an exact comparable annual total is unavailable.","Federal Reserve Z.1 is quarterly and may be revised; it is not a real-time feed.","SEC issuer directory matches do not establish that an issuer and a federal award recipient are the same legal entity."]}
