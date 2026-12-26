@@ -1,0 +1,35 @@
+name: Atlas live browser smoke test
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Deploy Atlas to GitHub Pages"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-live-browser-smoke
+  cancel-in-progress: false
+
+jobs:
+  browser-smoke:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout test harness
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Test deployed Atlas in Chromium
+        env:
+          ATLAS_URL: https://bigrooster32.github.io/BSPM-Global-Investigative-Atlas/
+        run: node tests/atlas-browser-smoke.mjs
