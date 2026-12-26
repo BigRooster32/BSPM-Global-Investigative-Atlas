@@ -952,7 +952,10 @@ let r=null,title=atlasLayerInfo[layer]?.title||layer,status='COVERAGE NOT MEASUR
 if(layer==='govmoney'){
 r=reliabilityResults.usaspending_map;
 status='BOUNDED SAMPLE · NOT COMPLETE';
-detail=(r?(Number(r.recordCount||0).toLocaleString()+' records retrieved across '+(r.categoriesSucceeded||0)+' of '+(r.categories||6)+' categories. '):'No award snapshot result yet.')+'The scheduled 2026 snapshot caps retrieval at 500 records per category; additional pages may remain. Quarterly rollups are separate aggregates.';
+const cats=Array.isArray(r?.categoryDiagnostics)?r.categoryDiagnostics:[];
+const categoryLines=cats.map(c=>c.name+': '+Number(c.records||0).toLocaleString()+' records / '+(c.pages||0)+' of 5 pages'+(c.hasMore?' · MORE PAGES AVAILABLE':' · no further page reported in this request')+(c.error?' · '+c.error:'')).join(' | ');
+const more=cats.filter(c=>c.hasMore).length;
+detail=(r?(Number(r.recordCount||0).toLocaleString()+' records retrieved across '+(r.categoriesSucceeded||0)+' of '+(r.categories||6)+' categories. '):'No award snapshot result yet.')+'Scheduled snapshot request ceiling: 500 records per category. '+(more?more+' categories report additional pages beyond the current map sample. ':'No category reported another page within the current request window; this does not certify provider-wide completeness. ')+(categoryLines?'Category coverage: '+categoryLines+'. ':'')+'Quarterly obligations and award-level outlays are separate measures and are not added together as one annual total.';
 tone='health-warn';
 }else if(layer==='fed'){
 r=reliabilityResults.fed;
