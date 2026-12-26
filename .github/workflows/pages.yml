@@ -58,6 +58,27 @@ jobs:
               target = target.replace(end_token, source[start:end] + end_token, 1)
               target_path.write_text(target)
           PY
+
+          # Carry the globe-first beginner experience into the ZIP-based Pages app.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start_marker = "<!-- BSPM GLOBE-FIRST EXPERIENCE: BEGIN -->"
+          end_marker = "<!-- BSPM GLOBE-FIRST EXPERIENCE: END -->"
+          start = source.find(start_marker)
+          end = source.find(end_marker, start)
+          if start < 0 or end < 0:
+              raise SystemExit("Globe-first experience markers missing from root index.html")
+          end += len(end_marker)
+          experience = source[start:end]
+          if start_marker not in target:
+              if "</body>" not in target:
+                  raise SystemExit("Cannot install globe-first experience: deployed index has no body closing tag")
+              target = target.replace("</body>", experience + "\\n</body>", 1)
+              target_path.write_text(target)
+          PY
           test -f _site/index.html
       - name: Configure Pages
         uses: actions/configure-pages@v5
