@@ -603,6 +603,55 @@ jobs:
           (root/"award-sec-candidates-2026.json").write_text(json.dumps(output,separators=(",",":")))
           print("Award/SEC crosswalk:",output["status"],"awards scanned:",scanned,"candidate links:",len(candidates))
           PY
+      - name: Fetch historical SEC filing histories for award-linked issuer candidates
+        run: |
+          python3 - <<'PY'
+          import json, time
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          root=Path("_site/data")
+          cross=json.loads((root/"award-sec-candidates-2026.json").read_text())
+          issuers={}
+          for item in cross.get("candidates",[]):
+              cik=str(item.get("cik") or "").zfill(10)
+              if cik and cik!="0000000000": issuers[cik]=item.get("issuer") or ""
+          output={"schema":"bspm-sec-filing-history-v1","source":"SEC EDGAR submissions API","retrieved":datetime.now(timezone.utc).isoformat(),"candidateIssuers":len(issuers),"successful":0,"failed":0,"issuers":{}}
+          relevant={"10-K","10-Q","8-K","S-4","DEF 14A","SC 13D","SC 13D/A","SC 13G","SC 13G/A","424B3","424B5","20-F","6-K","F-4"}
+          for index,(cik,name) in enumerate(issuers.items()):
+              url="https://data.sec.gov/submissions/CIK"+cik+".json"
+              try:
+                  req=Request(url,headers={"User-Agent":"Black Sheep Patriot Media Global Investigative Atlas bigrooster32@icloud.com","Accept":"application/json"})
+                  with urlopen(req,timeout=30) as response: data=json.loads(response.read().decode("utf-8"))
+                  recent=(data.get("filings") or {}).get("recent") or {}
+                  forms=recent.get("form") or []
+                  accessions=recent.get("accessionNumber") or []
+                  dates=recent.get("filingDate") or []
+                  reports=recent.get("reportDate") or []
+                  docs=recent.get("primaryDocument") or []
+                  items=[]
+                  for i,form in enumerate(forms):
+                      if form not in relevant: continue
+                      accession=accessions[i] if i<len(accessions) else ""
+                      filing_date=dates[i] if i<len(dates) else ""
+                      report_date=reports[i] if i<len(reports) else ""
+                      doc=docs[i] if i<len(docs) else ""
+                      compact=accession.replace("-","")
+                      filing_url="https://www.sec.gov/Archives/edgar/data/"+str(int(cik))+"/"+compact+"/"+doc if compact and doc else "https://www.sec.gov/edgar/browse/?CIK="+cik
+                      items.append({"form":form,"filingDate":filing_date,"reportDate":report_date,"accession":accession,"primaryDocument":doc,"url":filing_url})
+                      if len(items)>=40: break
+                  files=(data.get("filings") or {}).get("files") or []
+                  output["issuers"][cik]={"name":name,"status":"ok","entityType":data.get("entityType"),"sic":data.get("sic"),"sicDescription":data.get("sicDescription"),"fiscalYearEnd":data.get("fiscalYearEnd"),"filingHistoryUrl":"https://www.sec.gov/edgar/browse/?CIK="+cik,"recentRelevantFilings":items,"olderArchiveFiles":[{"name":x.get("name"),"filingFrom":x.get("filingFrom"),"filingTo":x.get("filingTo")} for x in files[:12]],"filingsReturned":len(forms)}
+                  output["successful"]+=1
+              except Exception as error:
+                  output["issuers"][cik]={"name":name,"status":"unavailable","message":str(error)[:300],"filingHistoryUrl":"https://www.sec.gov/edgar/browse/?CIK="+cik,"recentRelevantFilings":[]}
+                  output["failed"]+=1
+              if index+1<len(issuers): time.sleep(0.12)
+          output["status"]="ok" if output["successful"]==len(issuers) else ("partial" if output["successful"] else "unavailable")
+          (root/"sec-filing-history-2026.json").write_text(json.dumps(output,separators=(",",":")))
+          print("SEC filing history:",output["status"],"candidate issuers:",len(issuers),"successful:",output["successful"],"failed:",output["failed"],"relevant filings:",sum(len(x.get("recentRelevantFilings",[])) for x in output["issuers"].values()))
+          if not output["successful"]: raise SystemExit("No SEC filing histories retrieved")
+          PY
       - name: Build Atlas data integrity audit
         run: |
           python3 - <<'PY'
