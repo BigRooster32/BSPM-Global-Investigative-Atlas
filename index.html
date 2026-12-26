@@ -508,10 +508,10 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
  if(!responses.length) {const error=new Error('All USAspending award categories failed: '+failures.map(f=>f.category+' ('+f.message+')').join(' · '));error.httpStatus=failures.find(f=>f.httpStatus)?.httpStatus||0;throw error}
  const records=responses.flatMap(result=>result.records.map(row=>({...row,__amountField:result.search.amountField,__searchType:result.search.label})));
  const totalReturned=records.length,hasNext=responses.some(result=>!!result.payload.page_metadata?.hasNext);
- reliabilityResults.usaspending={ok:true,cors:false,http:200,ms:Math.round(performance.now()-requestStarted),checked:requestChecked,at:requestAt,dataTime:'',message:'HTTP 200 · '+totalReturned+' individual award records · '+responses.map(r=>r.search.label+': '+r.records.length).join(', ')+(failures.length?' · '+failures.length+' category request(s) failed: '+failures.map(f=>f.category+' '+f.message).join(' | '):' · all '+responses.length+' categories returned valid JSON')+(hasNext?' · additional pages available':'')};
+ reliabilityResults.usaspending={ok:failures.length===0,partial:failures.length>0,cors:false,http:200,ms:Math.round(performance.now()-requestStarted),checked:requestChecked,at:requestAt,dataTime:'',message:'HTTP 200 · '+totalReturned+' individual award records · '+responses.map(r=>r.search.label+': '+r.records.length).join(', ')+(failures.length?' · '+failures.length+' category request(s) failed: '+failures.map(f=>f.category+' '+f.message).join(' | '):' · all '+responses.length+' categories returned valid JSON')+(hasNext?' · additional pages available':'')};
  if(expectedVersion!==atlasRenderVersion||!activeAtlasLayers.has('govmoney'))return {count:0,message:'Government Money layer selection changed before the award records returned.'};
  const mapped=records.map((row,index)=>{
-  const rawState=row['Place of Performance State Code'],stateCode=stateFipsToPostal[Number(rawState)]||String(rawState||'').toUpperCase(),center=atlasUsStateCenters[stateCode],amount=Number(row[row.__amountField]);
+  const rawState=row['Place of Performance State Code'],stateCode=stateFipsToPostal[Number(rawState)]||String(rawState||'').toUpperCase(),center=atlasUsStateCenters[stateCode],amount=row[row.__amountField]===null||row[row.__amountField]===undefined||row[row.__amountField]===''?null:Number(row[row.__amountField]);
   if(!center)return null;
   const awardId=String(row['Award ID']||'Not supplied'),recipient=String(row['Recipient Name']||'Recipient not supplied'),agency=String(row['Awarding Agency']||'Agency not supplied'),funding=String(row['Funding Agency']||'Not supplied'),description=String(row.Description||'No description supplied'),awardType=String(row['Award Type']||row['Contract Award Type']||row.__searchType),obligationDate=String(row['Base Obligation Date']||'Not supplied'),modified=String(row['Last Modified Date']||'Not supplied'),uei=String(row['Recipient UEI']||'Not supplied');
   return {row,index,stateCode,center,amount:Number.isFinite(amount)?amount:null,amountLabel:row.__amountField,awardId,recipient,agency,funding,description,awardType,obligationDate,modified,uei};
@@ -743,6 +743,7 @@ function reliabilityStatus(r){
 if(!r)return {label:'Not checked',cls:''};
 const age=Date.now()-Number(r.at);
 if(!Number.isFinite(age)||age<0||age>30*60*1000)return {label:'Stale check',cls:'health-warn'};
+if(r.partial)return {label:'Partial response',cls:'health-warn'};
 if(r.ok)return {label:'Reachable',cls:'health-ok'};
 return {label:r.cors?'Browser-limited':'Could not verify',cls:r.cors?'health-warn':'health-bad'};
 }
