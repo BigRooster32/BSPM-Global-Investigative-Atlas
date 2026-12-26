@@ -499,15 +499,16 @@ jobs:
                   period=row.get("time_period") or {}
                   fy=str(period.get("fiscal_year") or "")
                   q=str(period.get("quarter") or "")
-                  if fy=="2026" and q in {"1","2","3","4"}: found.add("Q"+q)
+                  if fy in {"2026","2027"} and q in {"1","2","3","4"}: found.add("FY"+fy+" Q"+q)
               return sorted(found)
+          expected_periods={"FY2026 Q2","FY2026 Q3","FY2026 Q4","FY2027 Q1"}
           obligations=quarter_set(quarterly.get("transactions"))
           outlays=quarter_set(quarterly.get("awards"))
           errors=(quarterly.get("errors") or [])+(usa.get("annual") or {}).get("errors",[])
-          def qcheck(metric,quarters):
-              missingq=sorted({"Q1","Q2","Q3","Q4"}-set(quarters))
-              status="pass" if len(quarters)==4 and not errors else ("partial" if quarters or errors else "fail")
-              return {"id":"usa_quarterly_"+metric,"label":"USAspending quarterly "+metric,"status":status,"detail":f"2026 quarters present: {', '.join(quarters) if quarters else 'none'}; missing: {', '.join(missingq) if missingq else 'none'}. Quarterly values are reconciled by fiscal year against a same-period annual aggregate when available."}
+          def qcheck(metric,periods):
+              missingq=sorted(expected_periods-set(periods))
+              status="pass" if not missingq and not errors else ("partial" if periods or errors else "fail")
+              return {"id":"usa_quarterly_"+metric,"label":"USAspending quarterly "+metric,"status":status,"detail":f"Expected fiscal quarters for Jan 1–Dec 25 2026: FY2026 Q2, Q3, Q4 and FY2027 Q1. Present: {', '.join(periods) if periods else 'none'}; missing: {', '.join(missingq) if missingq else 'none'}. Quarter sums are reconciled within each fiscal year against same-filter annual aggregates."}
           checks.append(qcheck("obligations",obligations))
           checks.append(qcheck("outlays",outlays))
           reconciliation=(usa.get("reconciliation") or {}).get("results") or []
