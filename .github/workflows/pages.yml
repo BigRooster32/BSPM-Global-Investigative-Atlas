@@ -168,6 +168,30 @@ jobs:
           target_path.write_text(target)
           print("Synchronized searchable Federal Reserve explorer into deployed Atlas")
           PY
+          # Keep the SEC issuer linkage desk available in the deployed ZIP-based app.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start = "<!-- BSPM SEC AWARD LINK DESK: BEGIN -->"
+          end = "<!-- BSPM SEC AWARD LINK DESK: END -->"
+          ss, se = source.find(start), source.find(end)
+          ts, te = target.find(start), target.find(end)
+          if min(ss, se) < 0:
+              raise SystemExit("SEC linkage desk markers missing from root index.html")
+          se += len(end)
+          block = source[ss:se]
+          if min(ts, te) >= 0:
+              te += len(end)
+              target = target[:ts] + block + target[te:]
+          else:
+              if "</body>" not in target:
+                  raise SystemExit("SEC linkage desk insertion point missing from deployed ZIP index.html")
+              target = target.replace("</body>", block + "\\n</body>", 1)
+          target_path.write_text(target)
+          print("Synchronized SEC award recipient linkage desk into deployed Atlas")
+          PY
           test -f _site/index.html
       - name: Refresh official Federal Reserve Z.1 sector data
         run: |
@@ -245,6 +269,40 @@ jobs:
               print("Federal Reserve refresh warning:",error)
           Path("_site/data/fed-z1.json").write_text(json.dumps(out,separators=(",",":")))
           print("Wrote Fed dataset:",out["status"],"tables:",len(out["tables"]))
+          PY
+      - name: Refresh official SEC public-company issuer directory
+        run: |
+          mkdir -p _site/data
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from urllib.request import Request, urlopen
+          from pathlib import Path
+          url = "https://www.sec.gov/files/company_tickers.json"
+          request = Request(url, headers={"User-Agent":"BlackSheepPatriotMedia Atlas research contact @Bigrooster32","Accept":"application/json"})
+          try:
+              with urlopen(request, timeout=35) as response:
+                  payload = json.loads(response.read().decode("utf-8"))
+              issuers = []
+              for row in payload.values():
+                  try:
+                      cik = int(row["cik_str"])
+                      title = str(row["title"]).strip()
+                      ticker = str(row.get("ticker", "")).strip()
+                      if cik > 0 and title:
+                          issuers.append({"cik_str":cik,"ticker":ticker,"title":title})
+                  except (KeyError, TypeError, ValueError):
+                      continue
+              if not issuers:
+                  raise RuntimeError("SEC issuer directory returned no valid records")
+              output = {"status":"ok","source":url,"retrieved":datetime.now(timezone.utc).isoformat(),"count":len(issuers),"issuers":issuers}
+          except Exception as error:
+              output = {"status":"unavailable","source":url,"retrieved":datetime.now(timezone.utc).isoformat(),"message":str(error),"count":0,"issuers":[]}
+              print("SEC issuer directory refresh warning:", error)
+          Path("_site/data/sec-company-tickers.json").write_text(json.dumps(output,separators=(",",":")))
+          print("Wrote SEC issuer directory:",output["status"],"records:",output["count"])
+          if output["status"] != "ok":
+              raise SystemExit("SEC issuer directory refresh failed; refusing to publish an empty cache")
           PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
