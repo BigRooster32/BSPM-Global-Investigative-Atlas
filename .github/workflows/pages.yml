@@ -762,6 +762,114 @@ jobs:
           (root/"sec-subsidiary-relationships-2026.json").write_text(json.dumps(output,separators=(",",":")))
           print("SEC relationship evidence:",output["status"],"issuers:",output["issuerCount"],"subsidiary rows:",output["relationshipCount"],"exact award-name matches:",output["exactAwardNameMatchCount"],"event filing leads:",output["eventLeadCount"])
           PY
+      - name: Build historical SEC subsidiary relationship changes
+        run: |
+          python3 - <<'PY'
+          import json, re, time
+          from datetime import datetime, timezone
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          root=Path("_site/data")
+          history=json.loads((root/"sec-filing-history-2026.json").read_text())
+          class Rows(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.inrow=False; self.incell=False; self.parts=[]; self.cells=[]; self.cellparts=[]; self.rows=[]; self.cellrows=[]
+              def handle_starttag(self,tag,attrs):
+                  tag=tag.lower()
+                  if tag=="tr": self.inrow=True; self.parts=[]; self.cells=[]
+                  elif tag in {"td","th"} and self.inrow: self.incell=True; self.cellparts=[]
+              def handle_endtag(self,tag):
+                  tag=tag.lower()
+                  if tag in {"td","th"} and self.inrow and self.incell:
+                      value=" ".join(" ".join(self.cellparts).split())
+                      if value: self.cells.append(value)
+                      self.incell=False
+                  elif tag=="tr" and self.inrow:
+                      value=" ".join(" ".join(self.parts).split())
+                      if value: self.rows.append(value); self.cellrows.append(self.cells[:])
+                      self.inrow=False
+              def handle_data(self,data):
+                  if self.inrow and data.strip():
+                      self.parts.append(data.strip())
+                      if self.incell: self.cellparts.append(data.strip())
+          def norm(v):
+              return " ".join(re.sub(r"[^a-z0-9]+"," ",str(v or "").lower()).split())
+          out={"schema":"bspm-sec-subsidiary-history-v1","generated":datetime.now(timezone.utc).isoformat(),"issuerCount":0,"snapshotCount":0,"changeCount":0,"issuers":{},"changes":[],"limitations":["A subsidiary is counted only when named in the Exhibit 21 / 21.1 located for that annual filing.","First observed means first appearance in the bounded filings retrieved, not the legal formation or acquisition date.","No longer listed means absent from a later located exhibit; it does not prove a sale, dissolution or loss of control.","Periods are compared only when both annual filings yielded a readable Exhibit 21 / 21.1. Missing exhibits are unknown, not zero subsidiaries."]}
+          headers={"User-Agent":"Black Sheep Patriot Media Global Investigative Atlas bigrooster32@icloud.com","Accept":"application/json"}
+          for cik,issuer in (history.get("issuers") or {}).items():
+              if issuer.get("status")!="ok": continue
+              annuals=[x for x in issuer.get("recentRelevantFilings",[]) if x.get("form") in {"10-K","20-F"} and x.get("accession")]
+              annuals=sorted({x.get("accession"):x for x in annuals}.values(),key=lambda x:(x.get("reportDate") or x.get("filingDate") or ""),reverse=True)[:4]
+              snapshots=[]
+              for filing in annuals:
+                  accession=filing["accession"].replace("-","")
+                  base="https://www.sec.gov/Archives/edgar/data/"+str(int(cik))+"/"+accession+"/"
+                  try:
+                      req=Request(base+"index.json",headers=headers)
+                      with urlopen(req,timeout=25) as response: index=json.loads(response.read().decode("utf-8","replace"))
+                      time.sleep(0.15)
+                      entries=(index.get("directory") or {}).get("item") or []
+                      exhibit=next((x.get("name") for x in entries if re.search(r"(?:ex|exhibit)[-_ ]?21(?:\.1)?",x.get("name",""),re.I) and x.get("name","").lower().endswith((".htm",".html",".txt"))),None)
+                      if not exhibit: continue
+                      req=Request(base+exhibit,headers={"User-Agent":headers["User-Agent"]})
+                      with urlopen(req,timeout=25) as response: body=response.read(2500000).decode("utf-8","replace")
+                      parser=Rows(); parser.feed(body)
+                      names={}
+                      for i,row in enumerate(parser.rows):
+                          if len(row)<=2 or row.lower().startswith(("name ","subsidiary ","jurisdiction ","state of incorporation ","entity name ")): continue
+                          cells=parser.cellrows[i] if i<len(parser.cellrows) else []
+                          name=(cells[0] if cells else row).strip()
+                          key=norm(name)
+                          if key: names[key]=name
+                      snapshots.append({"filingDate":filing.get("filingDate"),"reportingPeriodEnd":filing.get("reportDate"),"form":filing.get("form"),"filingUrl":filing.get("url"),"exhibitUrl":base+exhibit,"subsidiaries":names})
+                  except Exception as error:
+                      out.setdefault("errors",[]).append({"issuer":issuer.get("name"),"cik":cik,"accession":filing.get("accession"),"message":str(error)[:180]})
+                  time.sleep(0.15)
+              snapshots.sort(key=lambda x:(x.get("reportingPeriodEnd") or x.get("filingDate") or ""))
+              issuer_changes=[]
+              for snap in snapshots:
+                  for key,name in snap["subsidiaries"].items():
+                      prior=[p for p in snapshots if (p.get("reportingPeriodEnd") or "") < (snap.get("reportingPeriodEnd") or "") and key in p["subsidiaries"]]
+                      earlier=[p for p in snapshots if (p.get("reportingPeriodEnd") or "") < (snap.get("reportingPeriodEnd") or "")]
+                      if not prior:
+                          event={"type":"first_observed","subsidiary":name,"normalizedName":key,"issuer":issuer.get("name"),"cik":cik,"reportingPeriodEnd":snap.get("reportingPeriodEnd"),"filingDate":snap.get("filingDate"),"form":snap.get("form"),"filingUrl":snap.get("filingUrl"),"exhibitUrl":snap.get("exhibitUrl"),"interpretation":"First appearance in retrieved exhibits; not proof of formation or acquisition on this date."}
+                          if earlier: event["comparisonNote"]="Not listed in preceding retrieved exhibit; legal event not established."
+                          issuer_changes.append(event)
+                      else:
+                          event={"type":"continues","subsidiary":name,"normalizedName":key,"issuer":issuer.get("name"),"cik":cik,"reportingPeriodEnd":snap.get("reportingPeriodEnd"),"filingDate":snap.get("filingDate"),"form":snap.get("form"),"filingUrl":snap.get("filingUrl"),"exhibitUrl":snap.get("exhibitUrl"),"interpretation":"Name appears in more than one retrieved annual exhibit."}
+                          issuer_changes.append(event)
+              for older,newer in zip(snapshots,snapshots[1:]):
+                  for key,name in older["subsidiaries"].items():
+                      if key not in newer["subsidiaries"]:
+                          event={"type":"not_listed_later","subsidiary":name,"normalizedName":key,"issuer":issuer.get("name"),"cik":cik,"priorPeriodEnd":older.get("reportingPeriodEnd"),"laterPeriodEnd":newer.get("reportingPeriodEnd"),"priorFilingUrl":older.get("filingUrl"),"priorExhibitUrl":older.get("exhibitUrl"),"laterFilingUrl":newer.get("filingUrl"),"laterExhibitUrl":newer.get("exhibitUrl"),"interpretation":"Absent from the later located exhibit; could reflect reorganization, disposal, omission or naming change. Not proof of a sale or dissolution."}
+                          issuer_changes.append(event)
+              out["issuers"][cik]={"issuer":issuer.get("name"),"snapshots":[{"filingDate":x["filingDate"],"reportingPeriodEnd":x["reportingPeriodEnd"],"form":x["form"],"filingUrl":x["filingUrl"],"exhibitUrl":x["exhibitUrl"],"subsidiaryCount":len(x["subsidiaries"]),"subsidiaries":[{"name":v,"normalizedName":k} for k,v in x["subsidiaries"].items()]} for x in snapshots],"changes":issuer_changes}
+              out["snapshotCount"]+=len(snapshots); out["changes"].extend(issuer_changes)
+          out["issuerCount"]=len(out["issuers"]); out["changeCount"]=len(out["changes"])
+          out["status"]="ok" if out["snapshotCount"] else "partial"
+          (root/"sec-subsidiary-history-2026.json").write_text(json.dumps(out,separators=(",",":")))
+          print("SEC subsidiary history:",out["status"],"issuers:",out["issuerCount"],"annual exhibits:",out["snapshotCount"],"relationship observations:",out["changeCount"],"errors:",len(out.get("errors",[])))
+          PY
+      - name: Add historical subsidiary changes explorer
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("_site/index.html")
+          html=p.read_text()
+          marker='<!-- BSPM SEC SUBSIDIARY HISTORY EXPLORER -->'
+          if marker not in html:
+              block="""<!-- BSPM SEC SUBSIDIARY HISTORY EXPLORER -->
+          <section class="panel" id="secSubsidiaryHistory" style="margin-top:14px"><h4>SUBSIDIARY HISTORY · FIRST SEEN / CONTINUED / NO LONGER LISTED</h4><p class="muted">Compares successive retrieved SEC Exhibit 21 / 21.1 disclosures. First seen is not a formation date; absence from a later exhibit is not proof of sale or dissolution.</p><div id="secSubsidiaryHistoryStatus" class="muted">Loading annual exhibit history…</div><div class="row"><label for="secSubsidiaryHistoryFilter">Change type</label><select id="secSubsidiaryHistoryFilter"><option value="all">All observations</option><option value="first_observed">First observed</option><option value="continues">Continues across filings</option><option value="not_listed_later">No longer listed in later exhibit</option></select></div><div id="secSubsidiaryHistoryRows" class="feedlist"></div></section>
+          <script>
+          (()=>{const root=document.getElementById('secSubsidiaryHistory');if(!root)return;const status=document.getElementById('secSubsidiaryHistoryStatus'),rows=document.getElementById('secSubsidiaryHistoryRows'),filter=document.getElementById('secSubsidiaryHistoryFilter');const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));fetch('data/sec-subsidiary-history-2026.json?'+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json()}).then(data=>{const draw=()=>{const type=filter.value,items=(data.changes||[]).filter(x=>type==='all'||x.type===type).slice(0,250);status.textContent=(data.issuerCount||0)+' issuers · '+(data.snapshotCount||0)+' annual Exhibit 21 snapshots · '+(data.changeCount||0)+' relationship observations · generated '+(data.generated||'timestamp unavailable');rows.innerHTML=items.length?items.map(x=>{const label=x.type==='first_observed'?'FIRST OBSERVED':x.type==='continues'?'CONTINUES':'NOT LISTED IN LATER EXHIBIT';const date=x.reportingPeriodEnd||x.laterPeriodEnd||'period unavailable';const links=[x.exhibitUrl?'<a href="'+esc(x.exhibitUrl)+'" target="_blank" rel="noopener">Exhibit ↗</a>':'',x.filingUrl?'<a href="'+esc(x.filingUrl)+'" target="_blank" rel="noopener">Annual filing ↗</a>':'',x.priorExhibitUrl?'<a href="'+esc(x.priorExhibitUrl)+'" target="_blank" rel="noopener">Prior exhibit ↗</a>':'',x.laterExhibitUrl?'<a href="'+esc(x.laterExhibitUrl)+'" target="_blank" rel="noopener">Later exhibit ↗</a>':''].filter(Boolean).join(' · ');return '<div class="item"><b>'+label+' · '+esc(x.subsidiary)+'</b><small>'+esc(x.issuer)+' · '+esc(x.cik)+' · '+esc(date)+(x.priorPeriodEnd?' · prior period '+esc(x.priorPeriodEnd):'')+'</small><div>'+links+'</div><small>'+esc(x.interpretation)+'</small></div>'}).join(''):'<div class="muted">No observations for this filter in the current bounded filing set.</div>'};draw();filter.addEventListener('change',draw)}).catch(e=>{status.textContent='Historical subsidiary dataset unavailable: '+e.message;rows.textContent='No relationship conclusion can be drawn from missing data.'})})();
+          </script>
+          """
+              if "</body>" not in html: raise SystemExit("Cannot inject subsidiary history explorer: body close missing")
+              html=html.replace("</body>",block+"\n</body>",1)
+              p.write_text(html)
+          print("Added historical subsidiary changes explorer to deployed Atlas")
+          PY
       - name: Build dated award and SEC filing research timeline
         run: |
           python3 - <<'PY'
