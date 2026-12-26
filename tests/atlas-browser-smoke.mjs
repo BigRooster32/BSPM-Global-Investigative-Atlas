@@ -41,7 +41,10 @@ try {
     }));
     throw new Error('Global overview control missing from live DOM: ' + JSON.stringify(diagnostics));
   }
-  await overview.check();
+  const overviewLabel = page.locator('label').filter({ hasText: /Global overview.*42 samples/ }).first();
+  if (await overviewLabel.count() !== 1) throw new Error('Global overview label is not present or is ambiguous');
+  await overviewLabel.click();
+  await page.waitForFunction(() => document.querySelector('#atlasGlobalEnvironment')?.checked === true, null, { timeout: 10000 });
   await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
   await page.waitForFunction(() => {
     const text = document.querySelector('#layerDetail')?.textContent || '';
