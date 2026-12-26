@@ -275,6 +275,29 @@ jobs:
                 category["error"]=str(exc)[:600]
                 break
             output["categories"].append(category)
+          quarterly={"transactions":[],"awards":[],"errors":[]}
+          award_groups=[
+            ["A","B","C","D"],
+            ["IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"],
+            ["02","03","04","05","F001","F002"],
+            ["06","10","F006","F007"],
+            ["09","11","-1","F005","F008","F009","F010"],
+            ["07","08","F003","F004"],
+          ]
+          quarter_endpoint="https://api.usaspending.gov/api/v2/search/spending_over_time/"
+          for level in ("transactions","awards"):
+            for codes in award_groups:
+              body={"group":"quarter","spending_level":level,"filters":{"award_type_codes":codes,"time_period":[{"start_date":"2026-01-01","end_date":"2026-12-25","date_type":"action_date"}]}}
+              try:
+                req=Request(quarter_endpoint,data=json.dumps(body).encode(),headers={"Content-Type":"application/json","Accept":"application/json","User-Agent":"BSPM-Global-Investigative-Atlas/1.0"})
+                with urlopen(req,timeout=35) as response:
+                  payload=json.loads(response.read().decode("utf-8"))
+                rows=payload.get("results") if isinstance(payload.get("results"),list) else []
+                quarterly[level].extend(rows)
+              except Exception as exc:
+                quarterly["errors"].append(level+" "+"/".join(codes)+": "+str(exc)[:400])
+          output["quarterly"]=quarterly
+          print("USAspending quarterly rollups: transaction rows",len(quarterly["transactions"]),"award/outlay rows",len(quarterly["awards"]),"errors",len(quarterly["errors"]))
           succeeded=sum(1 for c in output["categories"] if c["pagesFetched"]>0 and not c["error"])
           output["status"]="ok" if succeeded==len(specs) else ("partial" if succeeded else "unavailable")
           output["categoriesSucceeded"]=succeeded
