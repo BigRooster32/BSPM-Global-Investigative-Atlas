@@ -311,7 +311,7 @@ jobs:
           def collect_rollups(target,group):
             for level in ("transactions","awards"):
               for codes in award_groups:
-                body={"group":group,"spending_level":level,"filters":{"award_type_codes":codes,"time_period":[{"start_date":"2026-01-01","end_date":"2026-12-25","date_type":"action_date"}]}}
+                body={"group":group,"spending_level":level,"filters":{"award_type_codes":codes,"time_period":[{"start_date":"2024-01-01","end_date":"2026-12-25","date_type":"action_date"}]}}
                 try:
                   req=Request(rollup_endpoint,data=json.dumps(body).encode(),headers={"Content-Type":"application/json","Accept":"application/json","User-Agent":"BSPM-Global-Investigative-Atlas/1.0"})
                   with urlopen(req,timeout=35) as response:
@@ -343,7 +343,7 @@ jobs:
               reconciliations.append({"fiscal_year":fy,"metric":"obligations" if level=="transactions" else "outlays","quarter_sum":qvalue,"annual_total":avalue,"difference":delta,"tolerance":tolerance,"status":"pass" if delta is not None and abs(delta)<=tolerance else ("mismatch" if delta is not None else "not_comparable")})
           output["quarterly"]=quarterly
           output["annual"]=annual
-          output["reconciliation"]={"method":"Sum quarter-group results by fiscal_year and compare with fiscal_year-group result using the same award-code groups, action-date filter, date range, and measure.","period":{"start":"2026-01-01","end":"2026-12-25","date_type":"action_date"},"results":reconciliations}
+          output["reconciliation"]={"method":"Sum quarter-group results by fiscal_year and compare with fiscal_year-group result using the same award-code groups, action-date filter, historical date range (2024-01-01 through 2026-12-25), and measure.","period":{"start":"2024-01-01","end":"2026-12-25","date_type":"action_date","coverage":"Historical multi-year fiscal-year and quarterly aggregates; not a complete award-level export."},"results":reconciliations}
           print("USAspending rollups: quarterly transaction",len(quarterly["transactions"]),"quarterly award/outlay",len(quarterly["awards"]),"annual transaction",len(annual["transactions"]),"annual award/outlay",len(annual["awards"]),"errors",len(quarterly["errors"])+len(annual["errors"]))
           print("USAspending reconciliation:",[(x["fiscal_year"],x["metric"],x["status"],x["difference"]) for x in reconciliations])
           succeeded=sum(1 for c in output["categories"] if c["pagesFetched"]>0 and not c["error"])
@@ -501,14 +501,14 @@ jobs:
                   q=str(period.get("quarter") or "")
                   if fy in {"2026","2027"} and q in {"1","2","3","4"}: found.add("FY"+fy+" Q"+q)
               return sorted(found)
-          expected_periods={"FY2026 Q2","FY2026 Q3","FY2026 Q4","FY2027 Q1"}
+          expected_periods={"FY2024 Q2","FY2024 Q3","FY2024 Q4","FY2025 Q1","FY2025 Q2","FY2025 Q3","FY2025 Q4","FY2026 Q1","FY2026 Q2","FY2026 Q3","FY2026 Q4","FY2027 Q1"}
           obligations=quarter_set(quarterly.get("transactions"))
           outlays=quarter_set(quarterly.get("awards"))
           errors=(quarterly.get("errors") or [])+(usa.get("annual") or {}).get("errors",[])
           def qcheck(metric,periods):
               missingq=sorted(expected_periods-set(periods))
               status="pass" if not missingq and not errors else ("partial" if periods or errors else "fail")
-              return {"id":"usa_quarterly_"+metric,"label":"USAspending quarterly "+metric,"status":status,"detail":f"Expected fiscal quarters for Jan 1–Dec 25 2026: FY2026 Q2, Q3, Q4 and FY2027 Q1. Present: {', '.join(periods) if periods else 'none'}; missing: {', '.join(missingq) if missingq else 'none'}. Quarter sums are reconciled within each fiscal year against same-filter annual aggregates."}
+              return {"id":"usa_quarterly_"+metric,"label":"USAspending quarterly "+metric,"status":status,"detail":f"Expected fiscal quarters for Jan 1 2024–Dec 25 2026: FY2024 Q2–Q4, FY2025 Q1–Q4, FY2026 Q1–Q4 and FY2027 Q1. Present: {', '.join(periods) if periods else 'none'}; missing: {', '.join(missingq) if missingq else 'none'}. Quarter sums are reconciled within each fiscal year against same-filter annual aggregates."}
           checks.append(qcheck("obligations",obligations))
           checks.append(qcheck("outlays",outlays))
           reconciliation=(usa.get("reconciliation") or {}).get("results") or []
@@ -525,7 +525,7 @@ jobs:
           checks.append({"id":"sec_directory","label":"SEC issuer directory","status":"pass" if sec.get("status")=="ok" and sec_count>0 else "fail","detail":f"{sec_count:,} issuer records; retrieved {sec.get('retrieved') or 'time not supplied'}. Directory match is not proof of award-recipient legal identity."})
           severe=[c for c in checks if c["status"]=="fail"]
           partial=[c for c in checks if c["status"] not in ("pass",)]
-          output={"schema":"bspm-atlas-integrity-v1","generated":datetime.now(timezone.utc).isoformat(),"period":{"start":"2026-01-01","end":"2026-12-25"},"status":"fail" if severe else ("partial" if partial else "pass"),"summary":{"checks":len(checks),"passed":sum(c["status"]=="pass" for c in checks),"partial_or_bounded":len(partial),"failed":len(severe)},"checks":checks,"interpretation":["USAspending award snapshot is capped at 500 records per category and may omit additional pages.","Quarterly obligations and award-level outlays are different measures.","No annual-vs-quarterly reconciliation is claimed where an exact comparable annual total is unavailable.","Federal Reserve Z.1 is quarterly and may be revised; it is not a real-time feed.","SEC issuer directory matches do not establish that an issuer and a federal award recipient are the same legal entity."]}
+          output={"schema":"bspm-atlas-integrity-v1","generated":datetime.now(timezone.utc).isoformat(),"period":{"start":"2024-01-01","end":"2026-12-25"},"status":"fail" if severe else ("partial" if partial else "pass"),"summary":{"checks":len(checks),"passed":sum(c["status"]=="pass" for c in checks),"partial_or_bounded":len(partial),"failed":len(severe)},"checks":checks,"interpretation":["USAspending award snapshot is capped at 500 records per category and may omit additional pages.","Quarterly obligations and award-level outlays are different measures.","No annual-vs-quarterly reconciliation is claimed where an exact comparable annual total is unavailable.","Federal Reserve Z.1 is quarterly and may be revised; it is not a real-time feed.","SEC issuer directory matches do not establish that an issuer and a federal award recipient are the same legal entity."]}
           (root/"atlas-integrity-2026.json").write_text(json.dumps(output,separators=(",",":")))
           print("Atlas integrity audit:",output["status"],"checks:",output["summary"])
           for check in checks: print(check["status"].upper(),check["label"],"—",check["detail"])
