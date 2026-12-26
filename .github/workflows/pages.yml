@@ -697,6 +697,7 @@ jobs:
               try:
                   req=Request(base+"index.json",headers=headers)
                   with urlopen(req,timeout=25) as response: index=json.loads(response.read().decode("utf-8"))
+                  time.sleep(0.15)
                   entries=(index.get("directory") or {}).get("item") or []
                   exhibit=next((x.get("name") for x in entries if re.search(r"(?:ex|exhibit)[-_ ]?21(?:\.1)?",x.get("name",""),re.I) and x.get("name","").lower().endswith((".htm",".html",".txt"))),None)
                   if not exhibit:
@@ -712,7 +713,7 @@ jobs:
                   output["relationshipCount"]+=len(rel)
               except Exception as error:
                   output["issuers"][cik]={"issuer":issuer.get("name"),"status":"unavailable","message":str(error)[:240],"annualFiling":annual.get("url"),"relationships":[]}
-              if n%8==0: time.sleep(0.15)
+              time.sleep(0.15)
           output["issuerCount"]=len(output["issuers"])
           output["eventLeadCount"]=len(output["eventLeads"])
           output["status"]="ok" if output["relationshipCount"] or output["eventLeadCount"] else "partial"
