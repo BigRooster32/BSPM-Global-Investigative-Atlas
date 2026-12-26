@@ -108,6 +108,13 @@ button,input,select,textarea{background-color:rgba(7,17,30,.62)}
 <div id="awardSecTimelineStatus" class="muted" aria-live="polite">Loading dated research events…</div>
 <div id="awardSecTimelineRows" class="feedlist"></div>
 </div>
+<div class="panel" id="secSubsidiaryEvidence" style="margin-top:14px">
+<h4>DOCUMENTED PARENT ↔ SUBSIDIARY EVIDENCE</h4>
+<p class="muted">Names transcribed from SEC Exhibit 21 / 21.1 filings where available. These are issuer disclosures, not automatic proof that a subsidiary is the federal award recipient. Verify legal names and UEIs independently.</p>
+<div id="secSubsidiaryStatus" class="muted" aria-live="polite">Loading SEC subsidiary exhibits…</div>
+<div class="row"><label for="secSubsidiaryFilter">Evidence type</label><select id="secSubsidiaryFilter"><option value="all">All evidence</option><option value="subsidiary">Exhibit 21 subsidiaries</option><option value="event">Merger / acquisition filing leads</option></select></div>
+<div id="secSubsidiaryRows" class="feedlist"></div>
+</div>
 <div id="secLinkResults" class="feedlist"></div>
 <div class="panel" id="secAwardEvidenceBridge" style="margin-top:16px;border:1px solid rgba(216,181,107,.45)">
 <h3>AWARD ↔ SEC EVIDENCE BRIDGE</h3>
@@ -2021,8 +2028,9 @@ const escText=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">
 Promise.all([
  fetch("data/award-sec-candidates-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Crosswalk HTTP "+r.status);return r.json()}),
  fetch("data/sec-filing-history-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("SEC filing history HTTP "+r.status);return r.json()}),
- fetch("data/award-sec-timeline-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Timeline HTTP "+r.status);return r.json()})
-]).then(([data,filings,timeline])=>{
+ fetch("data/award-sec-timeline-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Timeline HTTP "+r.status);return r.json()}),
+ fetch("data/sec-subsidiary-relationships-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("SEC relationships HTTP "+r.status);return r.json()})
+]).then(([data,filings,timeline,relationships])=>{
  status.textContent="Period "+(data.period?.start||"2026-01-01")+" to "+(data.period?.end||"2026-12-25")+" · "+Number(data.recordsScanned||0).toLocaleString()+" award records scanned · "+Number(data.candidateCount||0).toLocaleString()+" name-match candidates · SEC filing histories "+Number(filings.successful||0)+"/"+Number(filings.candidateIssuers||0)+" issuers · retrieved "+(filings.retrieved||"time unavailable");
  const rows=(data.candidates||[]).slice(0,100);
  results.innerHTML=rows.length?rows.map(x=>{
@@ -2040,6 +2048,18 @@ Promise.all([
    timelineRows.innerHTML=events.length?events.map(e=>{const heading=e.kind==="sec_filing"?(e.issuer||"SEC issuer")+" · "+(e.label||e.form):(e.recipient||"Award recipient")+" · "+(e.label||"Federal award");const details=e.kind==="sec_filing"?"Filed "+(e.date||"unknown")+" · Report period "+(e.eventDate||"not supplied")+" · Form "+(e.form||"not supplied")+" · CIK "+(e.cik||"")+(e.ticker?" · "+e.ticker:"")+" · Candidate award links "+(e.linkedAwardCount||0):"Base obligation "+(e.date||"unknown")+" · Award "+(e.awardId||"")+" · UEI "+(e.uei||"not supplied")+" · Agency "+(e.agency||"not supplied")+" · "+(e.category||"");const links=e.kind==="sec_filing"?(e.filingUrl?'<a href="'+fmt(e.filingUrl)+'" target="_blank" rel="noopener">Open SEC filing ↗</a>':''):(e.candidateIssuers||[]).map(x=>'<a href="'+fmt(x.secUrl)+'" target="_blank" rel="noopener">'+fmt(x.name)+' SEC profile ↗</a>').join(" · ");return '<div class="item"><b>'+fmt(e.date)+' · '+fmt(heading)+'</b><small>'+fmt(details)+'</small><div>'+links+'</div><small>'+fmt(e.evidenceStatus||"Source metadata; verify primary documents.")+'</small></div>'}).join(""):'<div class="muted">No events for this filter in the current bounded snapshot.</div>';
   };
   draw();timelineFilter?.addEventListener("change",draw);
+ }
+ const subStatus=document.getElementById("secSubsidiaryStatus"),subRows=document.getElementById("secSubsidiaryRows"),subFilter=document.getElementById("secSubsidiaryFilter");
+ if(subStatus&&subRows){
+  const escRel=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const rels=Object.values(relationships.issuers||{}).flatMap(x=>x.relationships||[]).map(x=>({...x,kind:"subsidiary"}));
+  const leads=(relationships.eventLeads||[]).map(x=>({...x,kind:"event"}));
+  const drawRel=()=>{const mode=subFilter?.value||"all",items=[...rels,...leads].filter(x=>mode==="all"||x.kind===mode).slice(0,200);
+   subStatus.textContent=Number(relationships.issuerCount||0).toLocaleString()+" issuers examined · "+Number(relationships.relationshipCount||0).toLocaleString()+" disclosed subsidiary rows · "+Number(relationships.eventLeadCount||0).toLocaleString()+" unreviewed 8-K / S-4 / F-4 leads. Generated "+(relationships.generated||"timestamp unavailable")+".";
+   subRows.innerHTML=items.length?items.map(x=>{if(x.kind==="subsidiary")return '<div class="item"><b>'+escRel(x.disclosedSubsidiaryText)+'</b><small>Disclosed subsidiary of '+escRel(x.parentIssuer)+' · Parent CIK '+escRel(x.parentCik)+' · Exhibit filed '+escRel(x.filingDate)+'</small><div><a href="'+escRel(x.exhibitUrl)+'" target="_blank" rel="noopener">Open Exhibit 21 ↗</a> · <a href="'+escRel(x.annualFilingUrl)+'" target="_blank" rel="noopener">Open annual filing ↗</a></div><small>'+escRel(x.evidence)+'</small></div>';
+   return '<div class="item"><b>'+escRel(x.issuer)+' · '+escRel(x.leadType)+'</b><small>Form '+escRel(x.form)+' · Filed '+escRel(x.filingDate)+' · Report date '+escRel(x.reportDate||"not supplied")+' · Items '+escRel(x.items||"not supplied")+'</small><div><a href="'+escRel(x.url)+'" target="_blank" rel="noopener">Inspect SEC filing ↗</a></div><small>'+escRel(x.status)+'</small></div>'}).join(""):'<div class="muted">No rows found in this refresh. Absence from the extracted exhibits is not proof that no subsidiary or transaction exists.</div>';
+  };
+  drawRel();subFilter?.addEventListener("change",drawRel);
  }
 }).catch(error=>{status.textContent="Crosswalk, filing history or timeline unavailable: "+error.message;results.textContent="No filing history was loaded; this is not evidence that no corporate relationship exists."});
 })();
