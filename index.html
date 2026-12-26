@@ -838,6 +838,7 @@ $('bankSearch').onclick=searchBanks;$('bankQuery').addEventListener('keydown',e=
 function item(title,sub,link,label='Open source'){return '<div class="item"><b>'+esc(title)+'</b><small>'+esc(sub||'')+'</small>'+(link?'<div><a target="_blank" rel="noopener" href="'+esc(link)+'">'+esc(label)+' ↗</a></div>':'')+'</div>'}
 async function json(url,options={}){const controller=new AbortController(),timeout=Math.max(1000,Number(options.timeout)||20000),timer=setTimeout(()=>controller.abort(),timeout);try{const r=await fetch(url,{headers:{Accept:'application/geo+json, application/json',...(options.headers||{})},signal:controller.signal,cache:options.cache||'default'});if(!r.ok)throw Error('HTTP '+r.status+' from '+new URL(url).hostname);const type=(r.headers.get('content-type')||'').toLowerCase();if(type.includes('text/html'))throw Error('Expected JSON but '+new URL(url).hostname+' returned HTML');try{return await r.json()}catch(e){throw Error('Invalid JSON from '+new URL(url).hostname+': '+e.message)}}catch(e){if(e.name==='AbortError')throw Error('Request timed out after '+Math.round(timeout/1000)+' seconds: '+new URL(url).hostname);throw e}finally{clearTimeout(timer)}}
 async function loadQuakes(){const d=await json('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson');quakes=d.features||[];$('quakeCount').textContent=quakes.length.toLocaleString();initGeoReplay();renderGeoTimeline();$('hazardQuakes').innerHTML=quakes.slice(0,50).map(f=>item(f.properties.title,new Date(f.properties.time).toLocaleString()+' · '+f.properties.place+' · M'+f.properties.mag,f.properties.url)).join('')||'No events returned';addQuakePins();geoArchiveCollect();return true}
+function nwsAlertSourceUrl(feature){const p=feature?.properties||{};const candidates=[p.web,feature?.id,p['@id']];for(const raw of candidates){if(!raw)continue;try{const u=new URL(raw);if(!/^https?:$/.test(u.protocol))continue;if(/(^|\.)weather\.gov$/i.test(u.hostname)&&u.pathname==='/'&&!u.search&&!u.hash)continue;return u.href}catch(e){}}return 'https://api.weather.gov/alerts'}
 async function loadAlerts(){
  const d=await json('https://api.weather.gov/alerts/active?status=actual');
  const received=Array.isArray(d.features)?d.features:[];
@@ -855,7 +856,7 @@ async function loadAlerts(){
  $('weatherAlerts').innerHTML=ordered.slice(0,35).map(f=>{
   const p=f.properties||{};
   const detail='Severity: '+(p.severity||'not supplied')+' · Urgency: '+(p.urgency||'not supplied')+' · Certainty: '+(p.certainty||'not supplied')+' · Issuer: '+(p.senderName||'not supplied')+' · Sent: '+stamp(p.sent)+' · Effective: '+stamp(p.effective||p.onset)+' · Expires: '+stamp(p.expires);
-  return item((p.event||'Weather alert')+' · '+(p.areaDesc||'Area not supplied'),detail,p.web||f.id,'Official NWS alert');
+  return item((p.event||'Weather alert')+' · '+(p.areaDesc||'Area not supplied'),detail,nwsAlertSourceUrl(f),'Official NWS alert record');
  }).join('')||'No unexpired active alerts returned by NWS.';
  updatePriorityAlert();
  return true
@@ -864,7 +865,7 @@ async function loadGlobalHazards(){const d=await json('https://www.gdacs.org/gda
 function updatePriorityAlert(){
  const rank={Extreme:4,Severe:3,red:4,orange:3};
  const candidates=[];
- alerts.forEach(f=>{const p=f.properties||{},level=rank[p.severity]||0;if(level)candidates.push({provider:'NWS',p,level,time:Date.parse(p.sent||p.effective||p.onset||'')||0,url:p.web||f.id||'https://www.weather.gov/'})});
+ alerts.forEach(f=>{const p=f.properties||{},level=rank[p.severity]||0;if(level)candidates.push({provider:'NWS',p,level,time:Date.parse(p.sent||p.effective||p.onset||'')||0,url:nwsAlertSourceUrl(f)})});
  globalHazards.forEach(f=>{const p=f.properties||{},level=rank[String(p.alertlevel||p.alertLevel||'').toLowerCase()]||0;if(level)candidates.push({provider:'GDACS',p,level,time:Date.parse(p.fromdate||p.eventdate||p.todate||'')||0,url:p.url||p.web||'https://www.gdacs.org/'})});
  candidates.sort((a,b)=>b.level-a.level||b.time-a.time||(a.provider==='NWS'?-1:1));
  const chosen=candidates[0];
