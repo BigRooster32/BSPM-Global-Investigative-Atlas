@@ -444,6 +444,36 @@ $('runAtlasSelfTest').onclick=runAtlasSelfTest;
 $('runAtlasLaunchAudit').onclick=runAtlasLaunchAudit;
 $('copyAtlasDiagnostics').onclick=async()=>{const output=$('atlasSelfTestOutput');if(!output.value)await runAtlasSelfTest();try{await navigator.clipboard.writeText($('atlasSelfTestOutput').value);$('atlasSelfTestSummary').textContent+=' Diagnostics copied to clipboard.'}catch(e){output.focus();output.select();$('atlasSelfTestSummary').textContent+=' Clipboard access blocked; diagnostic text is selected for manual copying.'}};
 function clearAtlasMarkers(){if(viewer)viewer.entities.values.filter(e=>String(e.id||'').startsWith('atlas-')).forEach(e=>viewer.entities.remove(e))}
+const atlasCountryLayerDefinitions={military:{label:'Military expenditure (% of GDP)',indicator:'MS.MIL.XPND.GD.ZS'},crime:{label:'Intentional homicides per 100,000 people',indicator:'VC.IHR.PSRC.P5'},earthhealth:{label:'CO₂ emissions (metric tons per person)',indicator:'EN.ATM.CO2E.PC'},economy:{label:'GDP growth (annual %)',indicator:'NY.GDP.MKTP.KD.ZG'}};
+async function loadCountryLayer(layer){
+ const definition=atlasCountryLayerDefinitions[layer];
+ if(!definition)throw new Error('Unsupported country intelligence layer: '+layer);
+ const cached=atlasLayerCache[layer];
+ if(cached&&Array.isArray(cached.data)&&Date.now()-cached.loadedAt<6*60*60*1000)return {data:cached.data};
+ const [countryRows,indicatorResponse]=await Promise.all([
+  json('https://restcountries.com/v3.1/all?fields=name,cca3,latlng'),
+  json('https://api.worldbank.org/v2/country/all/indicator/'+encodeURIComponent(definition.indicator)+'?format=json&per_page=2000&date=2018:2025')
+ ]);
+ if(!Array.isArray(countryRows))throw new Error('Country reference service returned an unexpected response');
+ const locations=new Map(countryRows.filter(c=>c.cca3&&Array.isArray(c.latlng)&&c.latlng.length>=2&&c.latlng.every(Number.isFinite)).map(c=>[c.cca3,{name:c.name?.common||c.cca3,latlng:c.latlng}]));
+ const rows=indicatorResponse?.[1];
+ if(!Array.isArray(rows))throw new Error('World Bank returned no indicator observations for '+definition.label);
+ const latest=new Map();
+ for(const row of rows){
+  if(row.value===null||!row.countryiso3code)continue;
+  const old=latest.get(row.countryiso3code);
+  if(!old||Number(row.date)>Number(old.date))latest.set(row.countryiso3code,row);
+ }
+ const data=[];
+ for(const [iso3,row] of latest){
+  const place=locations.get(iso3);
+  if(!place||!Number.isFinite(Number(row.value)))continue;
+  data.push({name:place.name,value:Number(row.value),year:String(row.date),place:{latlng:place.latlng},countryCode:iso3});
+ }
+ if(!data.length)throw new Error('No mappable country observations returned for '+definition.label);
+ atlasLayerCache[layer]={label:definition.label,indicator:definition.indicator,data,loadedAt:Date.now()};
+ return {data};
+}
 function showCountryLayer(layer,data){if(!viewer)return;const sorted=data.slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,45);sorted.forEach((x,i)=>{const ll=x.place.latlng;viewer.entities.add({id:'atlas-country-'+layer+'-'+i,name:x.name,position:Cesium.Cartesian3.fromDegrees(ll[1],ll[0],10000),point:{pixelSize:Math.max(6,Math.min(15,6+Math.sqrt(Math.abs(x.value))*1.2)),pixelOffset:new Cesium.Cartesian2(layer==='military'?-12:layer==='crime'?12:0,layer==='earthhealth'?-12:layer==='economy'?12:0),color:layer==='military'?Cesium.Color.ORANGE:layer==='crime'?Cesium.Color.RED:layer==='earthhealth'?Cesium.Color.LIME:Cesium.Color.CYAN,outlineColor:Cesium.Color.WHITE,outlineWidth:1},description:'<b>'+esc(x.name)+'</b><br>'+esc(atlasLayerCache[layer].label)+': '+esc(x.value.toFixed(2))+'<br>Observation year: '+esc(x.year)+'<br>Source: <a target="_blank" rel="noopener" href="https://data.worldbank.org/">World Bank</a>'})});$('layerDetail').textContent='Mapped '+sorted.length+' countries with latest available '+atlasLayerCache[layer].label+' observations. Marker sizes are visual comparisons, not risk scores.'}
 async function renderActiveAtlasLayers(){const version=++atlasRenderVersion;if(!viewer){$('layerDetail').textContent='Map engine is not ready yet.';return}clearAtlasMarkers();document.querySelectorAll('#atlasLayerButtons button').forEach(b=>{const on=activeAtlasLayers.has(b.dataset.layer);b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))});const layers=[...activeAtlasLayers];renderLayerReliability();$('layerStatus').textContent=layers.length?layers.map(k=>atlasLayerInfo[k]?.title||k).join(' + ')+' · '+layers.length+' simultaneous overlay'+(layers.length===1?'':'s'):'No intelligence layers selected';if(!layers.length){$('layerDetail').textContent='Choose one or more layers to map public-source intelligence.';return}$('layerDetail').textContent='Loading selected public-source overlays…';const countryLayers=layers.filter(k=>['military','crime','earthhealth','economy'].includes(k));const results=await Promise.allSettled(countryLayers.map(k=>loadCountryLayer(k)));if(version!==atlasRenderVersion)return;results.forEach((r,i)=>{if(r.status==='fulfilled')showCountryLayer(countryLayers[i],r.value.data)});if(activeAtlasLayers.has('hazards'))addQuakePins();for(const layer of ['weather','ocean'])if(activeAtlasLayers.has(layer)){const color=layer==='weather'?Cesium.Color.CYAN:Cesium.Color.DEEPSKYBLUE;viewer.entities.add({id:'atlas-selected-location-'+layer,name:layer==='weather'?'Selected weather location':'Selected ocean location',position:Cesium.Cartesian3.fromDegrees(selected.lon,selected.lat,0),point:{pixelSize:layer==='weather'?13:10,color,outlineColor:Cesium.Color.WHITE,outlineWidth:2},description:'Selected research location<br>'+selected.lat.toFixed(4)+', '+selected.lon.toFixed(4)})}const notes=[];if(activeAtlasLayers.has('hazards'))notes.push('USGS earthquakes and GDACS events');for(let i=0;i<countryLayers.length;i++){const r=results[i],layer=countryLayers[i];if(r.status==='fulfilled'){const count=Array.isArray(r.value?.data)?r.value.data.length:0;notes.push(layer+' country comparisons: '+count+' records')}else{const reason=String(r.reason?.message||r.reason||'request failed');notes.push(layer+' unavailable ('+reason.slice(0,150)+')')}}if(activeAtlasLayers.has('weather'))notes.push('weather location marker');if(activeAtlasLayers.has('ocean'))notes.push('ocean location marker');if(activeAtlasLayers.has('space'))notes.push('space-weather research links (not orbital tracks)');if(activeAtlasLayers.has('investigations'))notes.push('public reporting search (unverified leads are not mapped)');if(activeAtlasLayers.has('evidence'))notes.push('local evidence ledger (only records with verified coordinates can be mapped)');$('layerDetail').textContent=notes.join(' · ')+'. Country indicators use latest available historical observations; marker sizes are visual comparisons, not risk scores.';renderCorporateGlobe();renderFinancialGlobe()}
 async function activateAtlasLayer(layer){if(activeAtlasLayers.has(layer))activeAtlasLayers.delete(layer);else activeAtlasLayers.add(layer);await renderActiveAtlasLayers()}
