@@ -50,15 +50,19 @@ jobs:
           target = target_path.read_text()
           start_token = "const atlasCountryLayerDefinitions="
           end_token = "function showCountryLayer(layer,data){"
-          if start_token not in target:
-              start = source.find(start_token)
-              end = source.find(end_token, start)
-              if start < 0 or end < 0:
-                  raise SystemExit("Country-layer loader patch could not be located in root index.html")
-              if end_token not in target:
-                  raise SystemExit("Country-layer insertion point missing from deployed ZIP index.html")
-              target = target.replace(end_token, source[start:end] + end_token, 1)
-              target_path.write_text(target)
+          start = source.find(start_token)
+          end = source.find(end_token, start)
+          target_start = target.find(start_token)
+          target_end = target.find(end_token, target_start)
+          if start < 0 or end < 0 or end_token not in target:
+              raise SystemExit("Country-layer loader patch could not be located in source or deployed index")
+          block = source[start:end]
+          if target_start >= 0 and target_end > target_start:
+              target = target[:target_start] + block + target[target_end:]
+          else:
+              target = target.replace(end_token, block + end_token, 1)
+          target_path.write_text(target)
+          print("Synchronized historical World Bank country-layer loader")
           PY
 
           # Sync the verified USAspending award renderer into the ZIP-based Pages app.
@@ -379,6 +383,45 @@ jobs:
           print("USAspending snapshot:",output["status"],"categories:",succeeded,"records:",sum(len(c["records"]) for c in output["categories"]),"path:",path)
           if succeeded == 0:
             raise SystemExit("USAspending API unreachable from GitHub Actions; no snapshot records were generated")
+          PY
+      - name: Refresh historical World Bank country indicators
+        run: |
+          mkdir -p _site/data
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from urllib.request import Request, urlopen
+          from pathlib import Path
+          indicators = {
+            "military": {"id":"MS.MIL.XPND.GD.ZS","label":"Military expenditure (% of GDP)"},
+            "economy": {"id":"NY.GDP.MKTP.KD.ZG","label":"GDP growth (annual %)"},
+            "gdp_current_usd": {"id":"NY.GDP.MKTP.CD","label":"GDP (current US$)"},
+            "government_consumption": {"id":"NE.CON.GOVT.ZS","label":"General government final consumption expenditure (% of GDP)"},
+            "government_debt": {"id":"GC.DOD.TOTL.GD.ZS","label":"Central government debt (% of GDP)"}
+          }
+          output={"schema":"bspm-worldbank-history-v1","status":"partial","source":"World Bank Indicators API","period":{"start":"2010","end":"2025"},"retrieved":datetime.now(timezone.utc).isoformat(),"indicators":{}}
+          for key, definition in indicators.items():
+              url="https://api.worldbank.org/v2/country/all/indicator/"+definition["id"]+"?format=json&per_page=20000&date=2010:2025"
+              try:
+                  req=Request(url,headers={"Accept":"application/json","User-Agent":"BSPM-Global-Investigative-Atlas/1.0"})
+                  with urlopen(req,timeout=45) as response:
+                      payload=json.loads(response.read().decode("utf-8"))
+                  rows=payload[1] if isinstance(payload,list) and len(payload)>1 and isinstance(payload[1],list) else []
+                  clean=[]
+                  for row in rows:
+                      if row.get("value") is None or not row.get("countryiso3code"): continue
+                      clean.append({"countryCode":row["countryiso3code"],"country":(row.get("country") or {}).get("value"),"year":str(row.get("date") or ""),"value":row["value"]})
+                  output["indicators"][key]={"id":definition["id"],"label":definition["label"],"sourceUrl":url,"status":"ok" if clean else "empty","count":len(clean),"records":clean}
+                  print("World Bank",key,"records",len(clean))
+              except Exception as error:
+                  output["indicators"][key]={"id":definition["id"],"label":definition["label"],"sourceUrl":url,"status":"unavailable","count":0,"records":[],"error":str(error)[:400]}
+                  print("World Bank",key,"warning",str(error)[:200])
+          good=sum(1 for item in output["indicators"].values() if item["status"]=="ok")
+          output["status"]="ok" if good==len(indicators) else ("partial" if good else "unavailable")
+          path=Path("_site/data/worldbank-country-history.json")
+          path.write_text(json.dumps(output,separators=(",",":")))
+          print("World Bank historical snapshot:",output["status"],"indicators:",good,"of",len(indicators),"records:",sum(x["count"] for x in output["indicators"].values()))
+          if not good: raise SystemExit("No World Bank historical indicator data returned")
           PY
       - name: Refresh official Federal Reserve Z.1 sector data
         run: |
