@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "0 13 * * 1"
 permissions:
   contents: read
 concurrency:
@@ -143,6 +145,83 @@ jobs:
           print("Synchronized annual/quarterly, historical, Federal Reserve and NASA satellite layers")
           PY
           test -f _site/index.html
+      - name: Refresh official Federal Reserve Z.1 sector data
+        run: |
+          mkdir -p _site/data
+          python3 - <<'PY'
+          import json, re
+          from datetime import datetime, timezone
+          from html.parser import HTMLParser
+          from urllib.request import Request, urlopen
+          from pathlib import Path
+          BASE = "https://www.federalreserve.gov/releases/z1/current/html/"
+          SPECS = [
+              ("S1311.t", "Federal government · transactions"),
+              ("S1311.s", "Federal government · balance sheet"),
+              ("S121.t", "Central bank · transactions"),
+              ("S121.s", "Central bank · balance sheet"),
+              ("S122.t", "Private depository institutions · transactions"),
+              ("S1M.t", "Households and nonprofit organizations · transactions"),
+              ("S11.1.t", "Nonfinancial corporate business · transactions"),
+              ("S13.t", "General government · transactions"),
+              ("M3.t", "Financial accounts matrix · transactions"),
+              ("D3.t", "Debt growth and borrowing by sector"),
+              ("D3.s", "Debt outstanding by sector"),
+          ]
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.depth=0; self.rows=[]; self.row=[]; self.cell=[]; self.inrow=False; self.incell=False
+              def handle_starttag(self, tag, attrs):
+                  if tag=="table": self.depth+=1
+                  if self.depth and tag=="tr": self.inrow=True; self.row=[]
+                  if self.depth and self.inrow and tag in ("td","th"): self.incell=True; self.cell=[]
+              def handle_data(self, data):
+                  if self.incell: self.cell.append(data)
+              def handle_endtag(self, tag):
+                  if self.depth and tag in ("td","th") and self.incell:
+                      self.row.append(" ".join(" ".join(self.cell).split())); self.incell=False
+                  if self.depth and tag=="tr" and self.inrow:
+                      if self.row: self.rows.append(self.row)
+                      self.inrow=False
+                  if tag=="table" and self.depth: self.depth-=1
+          def fetch(url):
+              req=Request(url,headers={"User-Agent":"BlackSheepPatriotMedia-Atlas/1.0 research contact @Bigrooster32"})
+              with urlopen(req,timeout=35) as response: return response.read().decode("utf-8","replace")
+          out={"status":"ok","source":"Federal Reserve Board Z.1","retrieved":datetime.now(timezone.utc).isoformat(),"release":"","periods":[],"tables":[]}
+          try:
+              release=fetch("https://www.federalreserve.gov/releases/z1/")
+              match=re.search(r"Release Date:\s*([^<]+)",release,re.I)
+              out["release"]=match.group(1).strip() if match else "Current Z.1 release"
+              for code,title in SPECS:
+                  url=BASE+code.replace(".","_")+".htm"
+                  parser=Parser(); parser.feed(fetch(url)); raw=parser.rows
+                  hi=next((i for i,row in enumerate(raw) if "Description" in row and "Series" in row),None)
+                  if hi is None: print("Skipping unrecognized table",code); continue
+                  headers=raw[hi]; periods=[h for h in headers if re.fullmatch(r"(?:19|20)\d{2}(?::Q[1-4])?",h)]
+                  rows=[]
+                  for row in raw[hi+1:]:
+                      cells=row+[""]*max(0,len(headers)-len(row))
+                      try: desc=cells[headers.index("Description")]; series=cells[headers.index("Series")]
+                      except (ValueError,IndexError): continue
+                      if not desc or desc.lower() in ("memo:","notes:"): continue
+                      values={}
+                      for period in periods:
+                          try:
+                              value=cells[headers.index(period)].replace(",","").replace("$","").strip()
+                              if value and value not in ("—","--","n.a.","n.a"): values[period]=float(value)
+                          except (ValueError,IndexError): pass
+                      if values: rows.append({"line":cells[0],"description":desc,"series":series,"values":values})
+                  if rows:
+                      out["tables"].append({"code":code,"title":title,"url":url,"periods":periods,"rows":rows})
+                      out["periods"]=periods
+                      print("Fetched",code,len(rows),"series")
+              if not out["tables"]: raise RuntimeError("No Z.1 tables parsed; refusing empty snapshot")
+          except Exception as error:
+              out={"status":"unavailable","source":"Federal Reserve Board Z.1","retrieved":datetime.now(timezone.utc).isoformat(),"message":str(error),"tables":[],"periods":[]}
+              print("Federal Reserve refresh warning:",error)
+          Path("_site/data/fed-z1.json").write_text(json.dumps(out,separators=(",",":")))
+          print("Wrote Fed dataset:",out["status"],"tables:",len(out["tables"]))
+          PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
