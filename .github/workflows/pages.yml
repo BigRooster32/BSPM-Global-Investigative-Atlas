@@ -894,7 +894,7 @@ jobs:
               form=x.get("form",""); items=set(x.get("itemCodes") or [])
               return (0 if "2.01" in items else 1 if "5.01" in items else 2 if form in {"S-4","F-4"} else 3 if "1.01" in items else 4, -(int((x.get("filingDate") or "0000-00-00").replace("-","") or 0)))
           selected=sorted(leads,key=priority)[:60]
-          out={"schema":"bspm-sec-corporate-event-document-review-v1","generated":datetime.now(timezone.utc).isoformat(),"sourceLeadCount":len(leads),"reviewLimit":60,"reviewed":0,"unavailable":0,"results":[],"limitations":["This is a bounded keyword-assisted review of primary filing documents, not a legal determination.","A filing may report an agreement, proposed transaction, completed transaction, termination or background only; read the complete filing and exhibits before drawing conclusions.","Search snippets are limited excerpts. Classification reflects language found, not independent verification of transaction completion, ownership or effective date."]}
+          out={"schema":"bspm-sec-corporate-event-document-review-v1","generated":datetime.now(timezone.utc).isoformat(),"sourceLeadCount":len(leads),"reviewLimit":60,"reviewed":0,"unavailable":0,"exhibitsReviewed":0,"exhibitUnavailable":0,"results":[],"limitations":["This is a bounded keyword-assisted review of primary filing documents, not a legal determination.","A filing may report an agreement, proposed transaction, completed transaction, termination or background only; read the complete filing and exhibits before drawing conclusions.","Search snippets are limited excerpts. Classification reflects language found, not independent verification of transaction completion, ownership or effective date."]}
           headers={"User-Agent":"Black Sheep Patriot Media Global Investigative Atlas bigrooster32@icloud.com"}
           patterns=[
             ("completion",r"completed the acquisition|completed its acquisition|acquisition was completed|transaction was consummated|consummated the merger|merger was completed|closed the acquisition|transaction closed"),
@@ -926,6 +926,37 @@ jobs:
                           found.append({"signal":label,"excerpt":excerpt})
                   result["documentReviewStatus"]="reviewed"
                   result["signals"]=found
+                  result["exhibits"]=[]
+                  try:
+                      directory=url.rsplit("/",1)[0]+"/"
+                      idx=json.loads(get(directory+"index.json",3000000))
+                      candidates=[]
+                      for item in (idx.get("directory") or {}).get("item",[]):
+                          name=item.get("name",""); desc=item.get("description","")
+                          if not name or name=="index.json" or name.lower().endswith((".jpg",".png",".gif",".xsd",".xml")): continue
+                          if re.match(r"^(?:ex)?(?:2|10)\.",name,re.I) or re.search(r"merger|purchase|stock|asset|acquisition|disposition|transaction|agreement",desc,re.I):
+                              candidates.append((name,desc))
+                      for name,desc in candidates[:3]:
+                          exhibit={"name":name,"description":desc[:240],"url":directory+name,"status":"unavailable","signals":[]}
+                          try:
+                              body=plain(get(directory+name,4000000))
+                              for label,pattern in patterns:
+                                  m=re.search(pattern,body,re.I)
+                                  if m:
+                                      excerpt=" ".join(body[max(0,m.start()-180):min(len(body),m.end()+240)].split())
+                                      words=excerpt.split()
+                                      if len(words)>28: excerpt=" ".join(words[:28])+"…"
+                                      exhibit["signals"].append({"signal":label,"excerpt":excerpt,"sourceType":"filed_exhibit"})
+                              exhibit["status"]="reviewed"
+                              out["exhibitsReviewed"]=out.get("exhibitsReviewed",0)+1
+                          except Exception as e:
+                              exhibit["reason"]=str(e)[:140]
+                              out["exhibitUnavailable"]=out.get("exhibitUnavailable",0)+1
+                          result["exhibits"].append(exhibit)
+                          time.sleep(0.12)
+                  except Exception as e:
+                      result["exhibitIndexStatus"]="unavailable"
+                      result["exhibitIndexReason"]=str(e)[:140]
                   result["interpretation"]="No targeted transaction phrase found in extracted primary-document text." if not found else "Keyword signal only; inspect the full filing and exhibits. This excerpt does not independently prove the legal event."
                   out["reviewed"]+=1
               except Exception as error:
@@ -933,9 +964,9 @@ jobs:
               out["results"].append(result)
               if index+1<len(selected): time.sleep(0.18)
           out["status"]="ok" if out["reviewed"] else "partial"
-          out["signalCount"]=sum(len(x.get("signals",[])) for x in out["results"])
+          out["signalCount"]=sum(len(x.get("signals",[]))+sum(len(e.get("signals",[])) for e in x.get("exhibits",[])) for x in out["results"])\n          out["exhibitSignalCount"]=sum(len(e.get("signals",[])) for x in out["results"] for e in x.get("exhibits",[]))
           (root/"sec-corporate-event-document-review-2026.json").write_text(json.dumps(out,separators=(",",":")))
-          print("SEC primary filing review:",out["status"],"reviewed:",out["reviewed"],"unavailable:",out["unavailable"],"keyword signals:",out["signalCount"],"of",out["sourceLeadCount"],"leads; bounded to",out["reviewLimit"])
+          print("SEC primary filing review:",out["status"],"reviewed:",out["reviewed"],"unavailable:",out["unavailable"],"filing/exhibit signals:",out["signalCount"],"exhibits reviewed:",out["exhibitsReviewed"],"of",out["sourceLeadCount"],"leads; bounded to",out["reviewLimit"])
           PY
       - name: Add primary filing transaction evidence review panel
         run: |
