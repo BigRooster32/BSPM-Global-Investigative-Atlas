@@ -669,18 +669,39 @@ jobs:
           for row in cross.get("candidates",[]):
               cik=str(row.get("cik") or "").zfill(10)
               if cik: linked.setdefault(cik,[]).append(row)
+          usa=json.loads((root/"usaspending-2026.json").read_text())
+          def normalize_name(value):
+              return " ".join(re.sub("[^a-z0-9]+"," ",str(value or "").lower()).split())
+          recipients=[]
+          for category in usa.get("categories",[]):
+              for award in category.get("records",[]):
+                  recipient=award.get("Recipient Name") or award.get("recipient_name") or ""
+                  key=normalize_name(recipient)
+                  if key:
+                      recipients.append({"key":key,"recipient":recipient,"awardId":award.get("Award ID") or award.get("award_id") or "","uei":award.get("Recipient UEI") or award.get("recipient_uei") or "","agency":award.get("Awarding Agency") or award.get("awarding_agency") or category.get("label"),"category":category.get("label"),"awardUrl":"https://www.usaspending.gov/search"})
           class Rows(HTMLParser):
-              def __init__(self): super().__init__(); self.inrow=False; self.parts=[]; self.rows=[]
+              def __init__(self):
+                  super().__init__(); self.inrow=False; self.parts=[]; self.rows=[]; self.cell_parts=[]; self.cells=[]; self.cell_rows=[]; self.incell=False
               def handle_starttag(self,tag,attrs):
-                  if tag.lower()=="tr": self.inrow=True; self.parts=[]
+                  tag=tag.lower()
+                  if tag=="tr": self.inrow=True; self.parts=[]; self.cells=[]
+                  elif tag in {"td","th"} and self.inrow: self.incell=True; self.cell_parts=[]
               def handle_endtag(self,tag):
-                  if tag.lower()=="tr" and self.inrow:
+                  tag=tag.lower()
+                  if tag in {"td","th"} and self.inrow and self.incell:
+                      cell=" ".join(" ".join(self.cell_parts).split())
+                      if cell: self.cells.append(cell)
+                      self.incell=False
+                  elif tag=="tr" and self.inrow:
                       value=" ".join(" ".join(self.parts).split())
-                      if value: self.rows.append(value)
+                      if value:
+                          self.rows.append(value); self.cell_rows.append(self.cells[:])
                       self.inrow=False
               def handle_data(self,data):
-                  if self.inrow and data.strip(): self.parts.append(data.strip())
-          output={"schema":"bspm-sec-relationships-v1","source":"SEC EDGAR filing exhibits and submissions metadata","generated":datetime.now(timezone.utc).isoformat(),"issuerCount":0,"relationshipCount":0,"eventLeadCount":0,"issuers":{},"eventLeads":[],"limitations":["Subsidiary names are transcribed from the latest located Exhibit 21 / 21.1; the exhibit may omit entities or use shortened legal names.","A subsidiary disclosure does not by itself establish that the subsidiary received a particular federal award.","8-K Item 2.01 and S-4/F-4 filings are event leads only; inspect the complete filing before asserting a merger, acquisition or disposition.","No relationship is inferred from a ticker, name similarity or award crosswalk alone."]}
+                  if self.inrow and data.strip():
+                      self.parts.append(data.strip())
+                      if self.incell: self.cell_parts.append(data.strip())
+          output={"schema":"bspm-sec-relationships-v1","source":"SEC EDGAR filing exhibits and submissions metadata","generated":datetime.now(timezone.utc).isoformat(),"issuerCount":0,"relationshipCount":0,"exactAwardNameMatchCount":0,"eventLeadCount":0,"issuers":{},"eventLeads":[],"limitations":["Subsidiary names are transcribed from the latest located Exhibit 21 / 21.1; the exhibit may omit entities or use shortened legal names.","A subsidiary disclosure does not by itself establish that the subsidiary received a particular federal award.","8-K Item 2.01 and S-4/F-4 filings are event leads only; inspect the complete filing before asserting a merger, acquisition or disposition.","No relationship is inferred from a ticker, name similarity or award crosswalk alone."]}
           for n,(cik,issuer) in enumerate((history.get("issuers") or {}).items()):
               if issuer.get("status")!="ok": continue
               filings=issuer.get("recentRelevantFilings") or []
@@ -706,11 +727,24 @@ jobs:
                   req=Request(base+exhibit,headers={"User-Agent":headers["User-Agent"]})
                   with urlopen(req,timeout=25) as response: body=response.read(2_500_000).decode("utf-8","replace")
                   parser=Rows(); parser.feed(body)
-                  rows=[x for x in parser.rows if not re.search(r"^(?:name|subsidiary|jurisdiction|state of incorporation|entity name)\b",x,re.I)]
-                  rows=[x for x in rows if len(x)>2][:500]
-                  rel=[{"parentIssuer":issuer.get("name"),"parentCik":cik,"disclosedSubsidiaryText":x,"relationshipType":"listed in Exhibit 21 / subsidiary exhibit","filingDate":annual.get("filingDate"),"annualFilingUrl":annual.get("url"),"exhibitUrl":base+exhibit,"evidence":"SEC-filed exhibit row; legal identity and award linkage require independent verification","candidateAwardIds":list(dict.fromkeys(y.get("awardId") for y in linked.get(cik,[]) if y.get("awardId")))[:10]} for x in rows]
+                  rows=[]
+                  for row_index,row_text in enumerate(parser.rows):
+                      if len(row_text)<=2 or row_text.lower().startswith(("name ","subsidiary ","jurisdiction ","state of incorporation ","entity name ")): continue
+                      cells=parser.cell_rows[row_index] if row_index<len(parser.cell_rows) else []
+                      name_candidates=list(dict.fromkeys([x for x in cells if len(x)>2]+[row_text]))
+                      matches={}
+                      for candidate in name_candidates:
+                          key=normalize_name(candidate)
+                          if not key: continue
+                          for award in recipients:
+                              if key==award["key"]: matches[(award["awardId"],award["recipient"],award["uei"])]=award
+                      award_matches=[{"awardId":a["awardId"],"recipient":a["recipient"],"uei":a["uei"],"agency":a["agency"],"category":a["category"],"awardUrl":a["awardUrl"],"matchMethod":"exact normalized full-name match","status":"candidate only; confirm legal identity with UEI and primary records"} for a in list(matches.values())[:20]]
+                      rows.append({"parentIssuer":issuer.get("name"),"parentCik":cik,"disclosedSubsidiaryText":row_text,"normalizedSubsidiaryName":normalize_name(cells[0] if cells else row_text),"relationshipType":"issuer-disclosed subsidiary listed in SEC Exhibit 21 / 21.1","relationshipEvidenceStatus":"disclosure verified against the linked SEC-filed exhibit; current ownership and effective date are not independently established","filingDate":annual.get("filingDate"),"reportingPeriodEnd":annual.get("reportDate"),"effectiveDate":None,"annualFilingUrl":annual.get("url"),"exhibitUrl":base+exhibit,"sourceDocumentType":annual.get("form"),"exactAwardRecipientMatches":award_matches,"awardMatchCount":len(award_matches),"candidateAwardIds":list(dict.fromkeys(y.get("awardId") for y in linked.get(cik,[]) if y.get("awardId")))[:10]})
+                      if len(rows)>=500: break
+                  rel=rows
                   output["issuers"][cik]={"issuer":issuer.get("name"),"status":"ok","annualFiling":annual.get("url"),"exhibitUrl":base+exhibit,"relationshipCount":len(rel),"relationships":rel}
                   output["relationshipCount"]+=len(rel)
+                  output["exactAwardNameMatchCount"]+=sum(len(x.get("exactAwardRecipientMatches",[])) for x in rel)
               except Exception as error:
                   output["issuers"][cik]={"issuer":issuer.get("name"),"status":"unavailable","message":str(error)[:240],"annualFiling":annual.get("url"),"relationships":[]}
               time.sleep(0.15)
@@ -718,7 +752,7 @@ jobs:
           output["eventLeadCount"]=len(output["eventLeads"])
           output["status"]="ok" if output["relationshipCount"] or output["eventLeadCount"] else "partial"
           (root/"sec-subsidiary-relationships-2026.json").write_text(json.dumps(output,separators=(",",":")))
-          print("SEC relationship evidence:",output["status"],"issuers:",output["issuerCount"],"subsidiary rows:",output["relationshipCount"],"event filing leads:",output["eventLeadCount"])
+          print("SEC relationship evidence:",output["status"],"issuers:",output["issuerCount"],"subsidiary rows:",output["relationshipCount"],"exact award-name matches:",output["exactAwardNameMatchCount"],"event filing leads:",output["eventLeadCount"])
           PY
       - name: Build dated award and SEC filing research timeline
         run: |
