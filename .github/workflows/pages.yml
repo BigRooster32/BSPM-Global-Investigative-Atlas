@@ -221,6 +221,30 @@ jobs:
           target_path.write_text(target)
           print("Synchronized SEC award recipient linkage desk into deployed Atlas")
           PY
+          # Keep the historical USAspending reconciliation explorer synchronized.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start = "<!-- BSPM HISTORICAL RECONCILIATION EXPLORER: BEGIN -->"
+          end = "<!-- BSPM HISTORICAL RECONCILIATION EXPLORER: END -->"
+          ss, se = source.find(start), source.find(end)
+          ts, te = target.find(start), target.find(end)
+          if min(ss, se) < 0:
+              raise SystemExit("Historical reconciliation explorer markers missing from root index.html")
+          se += len(end)
+          block = source[ss:se]
+          if min(ts, te) >= 0:
+              te += len(end)
+              target = target[:ts] + block + target[te:]
+          else:
+              if "</body>" not in target:
+                  raise SystemExit("Historical reconciliation explorer insertion point missing")
+              target = target.replace("</body>", block + "\\n</body>", 1)
+          target_path.write_text(target)
+          print("Synchronized historical USAspending reconciliation explorer into deployed Atlas")
+          PY
           # Sync SEC filing-history links in the corporate registry into the ZIP-based Pages app.
           python3 - <<'PY'
           import re
