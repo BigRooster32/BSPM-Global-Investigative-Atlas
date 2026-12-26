@@ -171,6 +171,7 @@ jobs:
           sync(r'<div class="layer-buttons" id="atlasLayerButtons">.*?</div>', "layer buttons")
           sync(r'<div class="row" id="atlasPresets".*?</section>', "presets and annual-quarterly controls")
           sync(r'const atlasLayerInfo=\{.*?\};', "layer registry")
+          sync(r'async function renderEnvironmentalGrid\(layer,expectedVersion\)\{.*?(?=async function renderActiveAtlasLayers)', "regional weather and ocean model grids")
           sync(r'async function renderActiveAtlasLayers\(\)\{.*?(?=const atlasLayerHelp=)', "globe render and historical atlas")
           sync(r'const atlasLayerHelp=\{.*?\};', "layer guidance")
           sync(r'<section id="page-space" class="hidden">.*?</section>', "public space-station workspace")
