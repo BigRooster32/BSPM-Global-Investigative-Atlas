@@ -28,6 +28,11 @@ try {
   const canvasCount = await page.locator('#globe canvas').count();
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
 
+  // The redesigned Atlas keeps layer controls in a closed floating console.
+  // Open it before interacting with weather/ocean controls.
+  await page.locator('[data-atlas-layers]').click();
+  await page.waitForFunction(() => document.querySelector('#atlasLayerConsole')?.classList.contains('open'), null, { timeout: 10000 });
+
   // Inspect the live overview control by stable ID first; retain diagnostics
   // if the deployed markup differs from the source HTML.
   const overview = page.locator('#atlasGlobalEnvironment');
