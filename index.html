@@ -523,11 +523,30 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
   {label:'loans',codes:['07','08','F003','F004'],fields:[...commonFields,'Issued Date','Loan Value','Subsidy Cost'],sort:'Loan Value',amountField:'Loan Value'}
  ];
  const pageSize=100,maxPagesPerCategory=5;
- const settled=await Promise.allSettled(searches.map(async search=>{
+ const fetchWithRetry=async(url,options,category)=>{
+  let lastError;
+  for(let attempt=0;attempt<3;attempt++){
+   try{return await fetch(url,options)}
+   catch(error){lastError=error;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)))}
+  }
+  const error=new Error(category+' network fetch failed after 3 attempts: '+String(lastError?.message||lastError||'network error'));
+  error.category=category;throw error;
+ };
+ const runLimited=async(items,limit,worker)=>{
+  const output=Array(items.length);let cursor=0;
+  await Promise.all(Array.from({length:Math.min(limit,items.length)},async()=>{
+   while(true){const index=cursor++;if(index>=items.length)return;
+    try{output[index]={status:'fulfilled',value:await worker(items[index],index)}}
+    catch(reason){output[index]={status:'rejected',reason}}
+   }
+  }));
+  return output;
+ };
+ const settled=await runLimited(searches,2,async search=>{
   const allRecords=[];let lastPayload=null,pagesFetched=0,hasMore=false;
   for(let page=1;page<=maxPagesPerCategory;page++){
    const requestBody={filters:{award_type_codes:search.codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]},fields:search.fields,limit:pageSize,page,sort:search.sort,order:'desc',subawards:false};
-   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(requestBody)});
+   const response=await fetchWithRetry(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(requestBody)},search.label);
    const raw=await response.text();
    if(!response.ok){const error=new Error('HTTP '+response.status+' · '+raw.slice(0,700));error.httpStatus=response.status;error.category=search.label;throw error}
    let payload;try{payload=JSON.parse(raw)}catch(e){const error=new Error('Invalid JSON response');error.category=search.label;throw error}
@@ -549,13 +568,14 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    ['02','03','04','05','F001','F002'],['06','10','F006','F007'],
    ['09','11','-1','F005','F008','F009','F010'],['07','08','F003','F004']
   ];
-   const fetchQuarterly=async level=>Promise.all(awardGroups.map(async codes=>{
+   const fetchQuarterly=async level=>runLimited(awardGroups,2,async codes=>{
    const filters={award_type_codes:codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]};
-   const response=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters})});
+   const response=await fetchWithRetry('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters})},level+' quarterly '+codes.join('/'));
    const raw=await response.text();if(!response.ok)throw new Error(level+' quarterly '+codes.join('/')+' HTTP '+response.status+' · '+raw.slice(0,180));
    const payload=JSON.parse(raw);return Array.isArray(payload.results)?payload.results:[];
   }));
-  const [transactionGroups,awardGroupsForOutlays]=await Promise.all([fetchQuarterly('transactions'),fetchQuarterly('awards')]);
+  const transactionGroups=await fetchQuarterly('transactions');
+  const awardGroupsForOutlays=await fetchQuarterly('awards');
   const combineQuarterly=(groups,field)=>{const totals=new Map();groups.flat().forEach(item=>{const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');if(!totals.has(key))totals.set(key,{time_period:item.time_period,value:0,reported:false});const target=totals.get(key);if(item[field]!==null&&item[field]!==undefined){target.value+=Number(item[field])||0;target.reported=true}});return [...totals.values()]};
   const obligationRows=combineQuarterly(transactionGroups,'aggregated_amount');
   const outlayRows=combineQuarterly(awardGroupsForOutlays,'total_outlays');
@@ -574,7 +594,7 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    const generatedId=String(readProperty('atlasGeneratedId')||''),baseDescription=String(readProperty('atlasBaseDescription')||'');
    if(!generatedId)return;
    const selectedEntity=entity,clean=(value)=>esc(String(value??'Not supplied')).replace(/\\n/g,' ').slice(0,700);
-   entity.description=baseDescription+'<hr><b>TRANSACTION HISTORY · USAspending</b><br>Loading latest 100 transaction records…';
+   entity.description=baseDescription+'<hr><b>TRANSACTION HISTORY · USAspending</b><br>Loading up to 500 recent transaction records…';
    try{
     const items=[];let transactionPages=0,transactionHasMore=false;
     for(let page=1;page<=5;page++){
@@ -642,7 +662,7 @@ military:'Annual country-level military expenditure indicators from the World Ba
 private:'SEC EDGAR provides public-company filings and disclosed material contract exhibits. It does not expose every private contract; use issuer filings, exhibit numbers, filing dates and amendments as the audit trail.',
 fed:'Quarterly Federal Reserve Z.1 Financial Accounts. This is a national-sector statistical release, not a live transaction feed or a map of individual payments. The latest available quarter and release date are shown in the source marker.',
 history:'Curated source-linked historical places, events and textual traditions. Dates may be exact, approximate or period anchors; open records for institutional sources and image archives. Religious texts and oral traditions are identified as traditions, not as geolocated proof of contested claims.',
-govmoney:'Individual federal award records from USAspending.gov, mapped to approximate state centers using place-of-performance state codes. Up to three pages per award category are loaded to keep the globe responsive. Click a marker for recipient, award ID, agencies, amount, dates and the latest 100 transactions. Quarterly award cohorts use original base-obligation dates and are not quarterly transaction outlays. These are award records, not proof of payment or exact project addresses; additional pages may remain.',
+govmoney:'Individual federal award records from USAspending.gov, mapped to approximate state centers using place-of-performance state codes. Up to five pages per award category are loaded to keep the globe responsive. Category requests are throttled and retried after transient network failures. Click a marker for recipient, award ID, agencies, amount and dates; selecting a marker loads up to 500 recent transactions. Quarterly award cohorts use original base-obligation dates and are not quarterly transaction outlays. These are award records, not proof of payment or exact project addresses; additional pages may remain.',
 earthhealth:'Environmental indicators such as forests, emissions and other Earth-system measures. Many datasets are periodic or historical, not live measurements.',
 economy:'Public economic and financial indicators. Check the observation period, units and methodology before comparing countries or drawing conclusions.',
 crime:'Selected published public-safety indicators, not a complete or live crime map. Reporting definitions and coverage differ across jurisdictions.',
