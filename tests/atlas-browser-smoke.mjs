@@ -28,21 +28,20 @@ try {
   const canvasCount = await page.locator('#globe canvas').count();
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
 
-  // Locate the checkbox by its rendered ancestor text rather than an ID
-  // or label selector; the deployed HTML optimizer can rewrite form markup.
-  const overviewIndex = await page.locator('input[type="checkbox"]').evaluateAll(inputs =>
-    inputs.findIndex(input => {
-      const labelText = input.closest('label')?.innerText || input.parentElement?.innerText || '';
-      return labelText.includes('Global overview') && labelText.includes('42 samples');
-    })
-  );
-  if (overviewIndex < 0) {
-    const controls = await page.locator('input[type="checkbox"]').evaluateAll(inputs =>
-      inputs.map(input => ({ id: input.id, type: input.type, parent: input.parentElement?.innerText || '', outer: input.outerHTML }))
-    );
-    throw new Error('Global 42-point overview checkbox not found. Live checkbox controls: ' + JSON.stringify(controls));
+  // Inspect the live overview control by stable ID first; retain diagnostics
+  // if the deployed markup differs from the source HTML.
+  const overview = page.locator('#atlasGlobalEnvironment');
+  if (await overview.count() !== 1) {
+    const diagnostics = await page.evaluate(() => ({
+      title: document.title,
+      bodyText: document.body.innerText.slice(0, 5000),
+      layerButtons: document.querySelector('#atlasLayerButtons')?.innerHTML || null,
+      inputs: [...document.querySelectorAll('input')].map(input => ({id:input.id,type:input.type,outer:input.outerHTML})),
+      labels: [...document.querySelectorAll('label')].map(label => label.innerText).slice(0,80)
+    }));
+    throw new Error('Global overview control missing from live DOM: ' + JSON.stringify(diagnostics));
   }
-  await page.locator('input[type="checkbox"]').nth(overviewIndex).check();
+  await overview.check();
   await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
   await page.waitForFunction(() => {
     const text = document.querySelector('#layerDetail')?.textContent || '';
