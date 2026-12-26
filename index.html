@@ -1442,6 +1442,9 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
    while(grid.children.length>1)content.appendChild(grid.children[1]);
    grid.appendChild(drawer);
   }
+  const feedDrawer=grid?.querySelector('.atlas-feed-drawer');
+  const nasaPanel=byId('nasaEarthEventSummary')?.closest('.panel');
+  if(feedDrawer&&nasaPanel&&!feedDrawer.contains(nasaPanel))feedDrawer.querySelector('.atlas-drawer-content').appendChild(nasaPanel);
   if(!document.querySelector('.atlas-globe-toolbar')){
    const toolbar=document.createElement('div');toolbar.className='atlas-globe-toolbar';
    toolbar.innerHTML='<button type="button" data-atlas-menu>☰ Explore</button><button type="button" data-atlas-layers>◈ Layers &amp; tools</button><button type="button" data-atlas-find>⌕ Find a place</button><button type="button" data-atlas-help>✦ How to use this</button><button type="button" data-atlas-home>◎ Reset globe</button>';
