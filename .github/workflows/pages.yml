@@ -238,6 +238,53 @@ jobs:
           print("Synchronized SEC filing-history links in the deployed corporate registry")
           PY
           test -f _site/index.html
+      - name: Build server-side USAspending snapshot for the Atlas
+        run: |
+          mkdir -p _site/data
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          endpoint = "https://api.usaspending.gov/api/v2/search/spending_by_award/"
+          common = ["Award ID","generated_internal_id","Recipient Name","Recipient UEI","Awarding Agency","Awarding Sub Agency","Funding Agency","Funding Sub Agency","Description","Base Obligation Date","Last Modified Date","Place of Performance State Code","Place of Performance City Code","Place of Performance Country Code"]
+          specs = [
+            ("contracts", ["A","B","C","D"], common+["Award Amount","Total Outlays","Contract Award Type"], "Award Amount"),
+            ("indefinite-delivery contracts", ["IDV_A","IDV_B","IDV_B_A","IDV_B_B","IDV_B_C","IDV_C","IDV_D","IDV_E"], common+["Award Amount","Total Outlays","Contract Award Type"], "Award Amount"),
+            ("grants", ["02","03","04","05","F001","F002"], common+["Award Amount","Total Outlays","Award Type"], "Award Amount"),
+            ("other financial assistance", ["06","10","F006","F007"], common+["Award Amount","Total Outlays","Award Type"], "Award Amount"),
+            ("direct payments and other assistance", ["09","11","-1","F005","F008","F009","F010"], common+["Award Amount","Total Outlays","Award Type"], "Award Amount"),
+            ("loans", ["07","08","F003","F004"], common+["Issued Date","Loan Value","Subsidy Cost"], "Loan Value"),
+          ]
+          output = {"status":"partial","source":"USAspending API","endpoint":endpoint,"period":{"start":"2026-01-01","end":"2026-12-25","date_type":"action_date"},"retrieved":datetime.now(timezone.utc).isoformat(),"page_size":100,"max_pages_per_category":5,"categories":[]}
+          for label,codes,fields,amount_field in specs:
+            category={"label":label,"codes":codes,"amountField":amount_field,"records":[],"pagesFetched":0,"hasMore":False,"httpStatus":None,"error":""}
+            for page in range(1,6):
+              body={"filters":{"award_type_codes":codes,"time_period":[{"start_date":"2026-01-01","end_date":"2026-12-25","date_type":"action_date"}]},"fields":fields,"limit":100,"page":page,"sort":amount_field,"order":"desc","subawards":False}
+              try:
+                req=Request(endpoint,data=json.dumps(body).encode(),headers={"Content-Type":"application/json","Accept":"application/json","User-Agent":"BSPM-Global-Investigative-Atlas/1.0"})
+                with urlopen(req,timeout=35) as response:
+                  category["httpStatus"]=response.status
+                  payload=json.loads(response.read().decode("utf-8"))
+                rows=payload.get("results") if isinstance(payload.get("results"),list) else []
+                category["records"].extend(rows)
+                category["pagesFetched"]+=1
+                category["hasMore"]=bool((payload.get("page_metadata") or {}).get("hasNext") or (payload.get("page_metadata") or {}).get("has_next_page"))
+                if not category["hasMore"] or len(rows)<100: break
+              except Exception as exc:
+                category["error"]=str(exc)[:600]
+                break
+            output["categories"].append(category)
+          succeeded=sum(1 for c in output["categories"] if c["pagesFetched"]>0 and not c["error"])
+          output["status"]="ok" if succeeded==len(specs) else ("partial" if succeeded else "unavailable")
+          output["categoriesSucceeded"]=succeeded
+          output["categoriesFailed"]=len(specs)-succeeded
+          path=Path("_site/data/usaspending-2026.json")
+          path.write_text(json.dumps(output,separators=(",",":")))
+          print("USAspending snapshot:",output["status"],"categories:",succeeded,"records:",sum(len(c["records"]) for c in output["categories"]),"path:",path)
+          if succeeded == 0:
+            raise SystemExit("USAspending API unreachable from GitHub Actions; no snapshot records were generated")
+          PY
       - name: Refresh official Federal Reserve Z.1 sector data
         run: |
           mkdir -p _site/data
