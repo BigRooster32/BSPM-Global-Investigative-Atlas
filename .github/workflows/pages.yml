@@ -896,6 +896,12 @@ jobs:
           selected=sorted(leads,key=priority)[:60]
           out={"schema":"bspm-sec-corporate-event-document-review-v1","generated":datetime.now(timezone.utc).isoformat(),"sourceLeadCount":len(leads),"reviewLimit":60,"reviewed":0,"unavailable":0,"exhibitsReviewed":0,"exhibitUnavailable":0,"results":[],"limitations":["This is a bounded keyword-assisted review of primary filing documents, not a legal determination.","A filing may report an agreement, proposed transaction, completed transaction, termination or background only; read the complete filing and exhibits before drawing conclusions.","Search snippets are limited excerpts. Classification reflects language found, not independent verification of transaction completion, ownership or effective date."]}
           headers={"User-Agent":"Black Sheep Patriot Media Global Investigative Atlas bigrooster32@icloud.com"}
+          def get(url,limit=5000000):
+              req=Request(url,headers=headers)
+              with urlopen(req,timeout=30) as response: return response.read(limit).decode("utf-8","replace")
+          def plain(body):
+              parser=Text(); parser.feed(body)
+              return " ".join(" ".join(parser.parts).split())
           patterns=[
             ("completion",r"completed the acquisition|completed its acquisition|acquisition was completed|transaction was consummated|consummated the merger|merger was completed|closed the acquisition|transaction closed"),
             ("agreement",r"entered into .* agreement|entered into an agreement|definitive agreement|merger agreement|purchase agreement|agreement and plan of merger"),
