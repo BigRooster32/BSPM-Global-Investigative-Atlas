@@ -95,6 +95,12 @@ button,input,select,textarea{background-color:rgba(7,17,30,.62)}
 </div>
 <div class="row"><button type="button" id="secLinkSearch">Compare against SEC issuer directory</button><a href="https://www.usaspending.gov/search" target="_blank" rel="noopener">USAspending recipient records ↗</a><a href="https://www.sec.gov/edgar/search/" target="_blank" rel="noopener">SEC EDGAR ↗</a></div>
 <div id="secLinkStatus" class="muted" style="margin:8px 0">SEC issuer directory cache will load when you search. Cache refreshes with the weekly Atlas data job.</div>
+<div id="awardSecCrosswalk" class="panel" style="margin-top:12px">
+<h4>2026 FEDERAL AWARD ↔ SEC NAME-MATCH CANDIDATES</h4>
+<p class="muted">Scheduled same-origin crosswalk from the bounded USAspending award snapshot and SEC issuer directory. Exact normalized names and exact names after legal-suffix removal only. These are unverified research leads, not proof of legal identity, ownership, control, or award receipt.</p>
+<div id="awardSecCrosswalkStatus" class="muted" aria-live="polite">Loading the latest published crosswalk…</div>
+<div id="awardSecCrosswalkResults" class="feedlist"></div>
+</div>
 <div id="secLinkResults" class="feedlist"></div>
 <div class="panel" id="secAwardEvidenceBridge" style="margin-top:16px;border:1px solid rgba(216,181,107,.45)">
 <h3>AWARD ↔ SEC EVIDENCE BRIDGE</h3>
@@ -1999,6 +2005,18 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
  refresh();
  const originalRender=window.renderCorporateEntities;
  if(typeof originalRender==='function'&&!originalRender.__bridgeWrapped){const wrapped=function(){originalRender.apply(this,arguments);refresh()};wrapped.__bridgeWrapped=true;window.renderCorporateEntities=wrapped;}
+})();
+</script>
+
+<script>
+(()=>{const status=document.getElementById("awardSecCrosswalkStatus"),results=document.getElementById("awardSecCrosswalkResults");if(!status||!results)return;
+const escText=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+fetch("data/award-sec-candidates-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(data=>{
+status.textContent="Period "+(data.period?.start||"2026-01-01")+" to "+(data.period?.end||"2026-12-25")+" · "+Number(data.recordsScanned||0).toLocaleString()+" award records scanned · "+Number(data.candidateCount||0).toLocaleString()+" candidate links · retrieved "+(data.retrieved||"time unavailable")+" · source status "+data.status;
+const rows=(data.candidates||[]).slice(0,100);
+results.innerHTML=rows.length?rows.map(x=>'<div class="item"><b>'+escText(x.recipient||"Recipient")+' ↔ '+escText(x.issuer||"SEC issuer")+'</b><small>'+escText(x.category)+' · Award '+escText(x.awardId)+' · UEI '+escText(x.uei||"not supplied")+' · '+escText(x.matchType)+' · CIK '+escText(x.cik)+' · '+escText(x.ticker||"no ticker")+'</small><small>'+escText(x.description||"")+' · Base obligation '+escText(x.baseObligationDate||"not supplied")+'</small><div><a href="'+escText(x.awardUrl)+'" target="_blank" rel="noopener">USAspending award ↗</a> · <a href="'+escText(x.secUrl)+'" target="_blank" rel="noopener">SEC issuer ↗</a></div><small>Candidate only — verify recipient legal identity, UEI, subsidiaries and filing evidence.</small></div>').join(""):'<div class="muted">No exact-name candidates in the current bounded snapshot. This does not mean no corporate relationship exists.</div>';
+if((data.candidates||[]).length>100)results.insertAdjacentHTML("beforeend",'<div class="muted">Showing first 100 of '+Number(data.candidateCount).toLocaleString()+' candidates. The machine-readable JSON contains the full generated candidate list.</div>');
+}).catch(error=>{status.textContent="Crosswalk unavailable: "+error.message;results.textContent="No crosswalk was loaded; this is not evidence that no matches exist."});
 })();
 </script>
 <!-- BSPM SEC AWARD LINK DESK: END --><!-- BSPM HISTORICAL RECONCILIATION EXPLORER: BEGIN -->
