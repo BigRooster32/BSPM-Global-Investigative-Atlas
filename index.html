@@ -700,9 +700,21 @@ const mapping={hazards:['usgs','gdacs','nws'],weather:['openmeteo','nws'],milita
 const active=[...activeAtlasLayers];
 if(!active.length){$('layerReliability').textContent='No layers selected. Source status will appear here when an intelligence layer is activated.';return}
 const names={usgs:'USGS',gdacs:'GDACS',nws:'NWS',openmeteo:'Open-Meteo',worldbank:'World Bank',marine:'Marine',swpc:'NOAA SWPC',gdelt:'GDELT'};
+const layerDataGuide={
+hazards:'Observed event reports · rolling and event-driven updates',
+weather:'Forecast model data plus official alerts · frequently updated',
+military:'Historical annual military-spending indicator · public reporting varies',
+earthhealth:'Historical environmental indicators · periodic publication',
+economy:'Historical annual economic indicator · publication lag applies',
+crime:'Historical national homicide indicator · delayed reporting',
+ocean:'Modeled marine conditions · model update cycle',
+space:'Space-weather observations · near-real-time product',
+investigations:'Public reporting discovery · leads are not independently verified',
+evidence:'Your local evidence records · based on what you save or import'
+};
 const rows=active.map(layer=>{
 const ids=mapping[layer]||[],parts=ids.map(id=>{const r=reliabilityResults[id];const source=reliabilitySources.find(x=>x.id===id);const status=reliabilityStatus(r);return '<span class="health-pill '+status.cls+'">'+esc(names[id]||id)+': '+esc(status.label)+'</span>'+(r&&r.dataTime?'<span class="feed-details">provider time '+esc(reliabilityDate(r.dataTime))+'</span>':'')+(source?'<a href="'+esc(source.url)+'" target="_blank" rel="noopener">source ↗</a>':'')}).join(' ');
-return '<div style="margin:5px 0"><b>'+esc(atlasLayerInfo[layer]?.title||layer)+'</b><div class="feed-meta">'+(parts||'<span class="health-pill">Local workspace · no external feed check</span>')+'</div></div>';
+return '<div style="margin:7px 0"><b>'+esc(atlasLayerInfo[layer]?.title||layer)+'</b><div class="feed-details">'+esc(layerDataGuide[layer]||'Data timing and coverage vary by provider')+'</div><div class="feed-meta">'+(parts||'<span class="health-pill">Local workspace · no external feed check</span>')+'</div></div>';
 }).join('');
 $('layerReliability').innerHTML='<b>Source status for active overlays</b>'+rows+'<div class="feed-details">Reachable means a browser-readable response at the last manual check, not proof of completeness or accuracy. Provider timestamps are shown only when supplied. Not checked is not a failure.</div>';
 }
