@@ -118,6 +118,30 @@ jobs:
               target = target.replace("</body>", experience + "\\n</body>", 1)
               target_path.write_text(target)
           PY
+          # Synchronize the new annual/quarterly controls, history, Fed and NASA layers from root source into the ZIP app.
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          def sync(pattern, label):
+              global target
+              src = re.search(pattern, source, re.S)
+              dst = re.search(pattern, target, re.S)
+              if not src or not dst:
+                  raise SystemExit(f"Atlas feature sync failed for {label}: source or ZIP target block missing")
+              target = target[:dst.start()] + src.group(0) + target[dst.end():]
+          sync(r'let viewer,.*?;', "runtime state")
+          sync(r'<div class="layer-buttons" id="atlasLayerButtons">.*?</div>', "layer buttons")
+          sync(r'<div class="row" id="atlasPresets".*?</section>', "presets and annual-quarterly controls")
+          sync(r'const atlasLayerInfo=\{.*?\};', "layer registry")
+          sync(r'async function renderActiveAtlasLayers\(\)\{.*?(?=const atlasLayerHelp=)', "globe render and historical atlas")
+          sync(r'const atlasLayerHelp=\{.*?\};', "layer guidance")
+          sync(r"document.querySelectorAll\('#atlasPresets button'\)\.forEach\(b=>b\.addEventListener\('click',\(\)=>\{.*?\}\)\);", "mission presets")
+          target_path.write_text(target)
+          print("Synchronized annual/quarterly, historical, Federal Reserve and NASA satellite layers")
+          PY
           test -f _site/index.html
       - name: Configure Pages
         uses: actions/configure-pages@v5
