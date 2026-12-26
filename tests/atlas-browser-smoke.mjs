@@ -113,13 +113,13 @@ try {
 
   // Verify the finance workspace's official Federal Reserve and USAspending
   // datasets render in the live browser, not merely that their panels exist.
-  await page.locator('button[data-page="money"]').click();
+  await page.evaluate(() => document.querySelector('button[data-page="money"]')?.click());
   await page.waitForFunction(() => {
     const panel = document.querySelector('#page-money');
     return panel && !panel.classList.contains('hidden');
   }, null, { timeout: 15000 });
   try {
-    await page.waitForFunction(() => /Loaded \\d+ official tables/i.test(document.querySelector('#fedZ1Status')?.textContent || ''), null, { timeout: 90000 });
+    await page.waitForFunction(() => /Loaded \d+ official tables/i.test(document.querySelector('#fedZ1Status')?.textContent || ''), null, { timeout: 90000 });
   } catch (error) {
     throw new Error('Finance workspace did not load the official Federal Reserve Z.1 tables: ' + (document.querySelector('#fedZ1Status')?.innerText || error.message));
   }
@@ -128,7 +128,7 @@ try {
   const fedRows = await page.locator('#fedZ1Results tbody tr').count();
   if (fedTableCount < 1 || fedRows < 1) throw new Error('Federal Reserve Z.1 explorer loaded no selectable tables or result rows');
   try {
-    await page.waitForFunction(() => /Historical period \\d{4}-\\d{2}-\\d{2}/i.test(document.querySelector('#usaHistoricalStatus')?.textContent || ''), null, { timeout: 30000 });
+    await page.waitForFunction(() => /Historical period \d{4}-\d{2}-\d{2}/i.test(document.querySelector('#usaHistoricalStatus')?.textContent || ''), null, { timeout: 30000 });
   } catch (error) {
     throw new Error('Historical USAspending reconciliation did not load: ' + (document.querySelector('#usaHistoricalStatus')?.innerText || error.message));
   }
