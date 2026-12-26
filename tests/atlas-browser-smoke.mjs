@@ -209,7 +209,8 @@ try {
     cesiumCanvasCount: canvasCount,
     weather: { usable: Number(weatherMatch[1]), requested: 42, summary: weatherText },
     ocean: { usable: Number(oceanMatch[1]), requested: 42, summary: oceanText },
-    finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },\n    corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },\n    investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
+    finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },
+    corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },\n    investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
     browserErrors,
     providerServerErrors: failedResponses
   }, null, 2));
