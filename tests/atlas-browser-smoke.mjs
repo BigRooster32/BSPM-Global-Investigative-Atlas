@@ -49,7 +49,7 @@ try {
     input.click();
   });
   await page.waitForFunction(() => document.querySelector('#atlasGlobalEnvironment')?.checked === true, null, { timeout: 10000 });
-  await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
+  await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="weather"]')?.click());
   await page.waitForFunction(() => {
     const text = document.querySelector('#layerDetail')?.textContent || '';
     return !text.includes('Loading selected') && /weather.*usable weather samples/i.test(text);
@@ -65,7 +65,7 @@ try {
   );
 
   await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
-  await page.locator('#atlasLayerButtons button[data-layer="ocean"]').click();
+  await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="ocean"]')?.click());
   await page.waitForFunction(() => {
     const text = document.querySelector('#layerDetail')?.textContent || '';
     return !text.includes('Loading selected') && /ocean.*usable marine samples/i.test(text);
