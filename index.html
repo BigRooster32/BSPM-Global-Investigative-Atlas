@@ -536,17 +536,23 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
    const selectedEntity=entity,clean=(value)=>esc(String(value??'Not supplied')).replace(/\\n/g,' ').slice(0,700);
    entity.description=baseDescription+'<hr><b>TRANSACTION HISTORY · USAspending</b><br>Loading latest 100 transaction records…';
    try{
-    const response=await fetch('https://api.usaspending.gov/api/v2/transactions/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({award_id:generatedId,limit:100,page:1,sort:'action_date',order:'desc'})});
-    const raw=await response.text();if(!response.ok)throw new Error('HTTP '+response.status+' · '+raw.slice(0,300));
-    const payload=JSON.parse(raw),items=Array.isArray(payload.results)?payload.results:[];
+    const items=[];let transactionPages=0,transactionHasMore=false;
+    for(let page=1;page<=5;page++){
+     const response=await fetch('https://api.usaspending.gov/api/v2/transactions/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({award_id:generatedId,limit:100,page,sort:'action_date',order:'desc'})});
+     const raw=await response.text();if(!response.ok)throw new Error('HTTP '+response.status+' · '+raw.slice(0,300));
+     const payload=JSON.parse(raw),pageItems=Array.isArray(payload.results)?payload.results:[];
+     items.push(...pageItems);transactionPages++;
+     transactionHasMore=!!(payload.page_metadata?.hasNext??payload.page_metadata?.has_next_page);
+     if(!transactionHasMore||pageItems.length<100)break;
+    }
     if(viewer.selectedEntity!==selectedEntity)return;
     const rows=items.map(tx=>{
      const rawAmount=tx.federal_action_obligation??tx.face_value_loan_guarantee,amount=rawAmount===null||rawAmount===undefined?'Not supplied':Number(rawAmount).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
      const kind=tx.federal_action_obligation===null||tx.federal_action_obligation===undefined?'Loan face value / guarantee':'Federal action obligation';
      return '<tr><td>'+clean(tx.action_date)+'</td><td>'+clean(tx.modification_number)+'</td><td>'+clean(tx.action_type_description||tx.action_type)+'</td><td>'+clean(kind)+'</td><td>'+clean(amount)+'</td><td>'+clean(tx.description)+'</td></tr>';
     }).join('');
-    const more=payload.page_metadata?.hasNext?' · More transactions are available in the official award profile.':' · First-page transaction history returned.';
-    entity.description=baseDescription+'<hr><b>TRANSACTION HISTORY · '+items.length+' RECORDS</b><br><small>Sorted by action date, newest first. Amount type is shown separately; negative federal action obligations can reflect deobligations. This is not the same as total outlays.</small><div style="max-height:320px;overflow:auto"><table style="width:100%;font-size:11px;border-collapse:collapse"><thead><tr><th>Date</th><th>Modification</th><th>Action</th><th>Amount type</th><th>Amount</th><th>Description</th></tr></thead><tbody>'+rows+'</tbody></table></div><small>Source: USAspending API · retrieved '+clean(new Date().toISOString())+clean(more)+'</small>';
+    const more=transactionHasMore?' · Display capped at 500; additional transactions are available in the official award profile.':' · All returned transaction pages loaded.';
+    entity.description=baseDescription+'<hr><b>TRANSACTION HISTORY · '+items.length+' RECORDS</b><br><small>'+transactionPages+' page(s) loaded, up to 100 records per page. Sorted by action date, newest first. Amount type is shown separately; negative federal action obligations can reflect deobligations. This is not the same as total outlays.</small><div style="max-height:320px;overflow:auto"><table style="width:100%;font-size:11px;border-collapse:collapse"><thead><tr><th>Date</th><th>Modification</th><th>Action</th><th>Amount type</th><th>Amount</th><th>Description</th></tr></thead><tbody>'+rows+'</tbody></table></div><small>Source: USAspending API · retrieved '+clean(new Date().toISOString())+clean(more)+'</small>';
    }catch(error){if(viewer.selectedEntity===selectedEntity)entity.description=baseDescription+'<hr><b>TRANSACTION HISTORY</b><br>Could not retrieve transaction records: '+clean(error.message)+'. Use the official award profile link above to inspect the full history.'}
   });
   viewer._atlasTransactionListenerAttached=true;
