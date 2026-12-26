@@ -22,6 +22,12 @@ jobs:
             unzip -oq BSPM_Global_Investigative_Atlas_Stage13_Ocean_Intelligence.zip -d _unpacked
             cp -a _unpacked/BSPM_Global_Investigative_Atlas_2026/. _site/
           fi
+          # The poster and other repository-level assets must be copied into
+          # the Pages artifact after the ZIP extraction, which can replace files.
+          if [ -d assets ]; then
+            mkdir -p _site/assets
+            cp -a assets/. _site/assets/
+          fi
           test -f _site/index.html
       - name: Configure Pages
         uses: actions/configure-pages@v5
