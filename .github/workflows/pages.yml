@@ -970,7 +970,8 @@ jobs:
               out["results"].append(result)
               if index+1<len(selected): time.sleep(0.18)
           out["status"]="ok" if out["reviewed"] else "partial"
-          out["signalCount"]=sum(len(x.get("signals",[]))+sum(len(e.get("signals",[])) for e in x.get("exhibits",[])) for x in out["results"])\n          out["exhibitSignalCount"]=sum(len(e.get("signals",[])) for x in out["results"] for e in x.get("exhibits",[]))
+          out["signalCount"]=sum(len(x.get("signals",[]))+sum(len(e.get("signals",[])) for e in x.get("exhibits",[])) for x in out["results"])
+          out["exhibitSignalCount"]=sum(len(e.get("signals",[])) for x in out["results"] for e in x.get("exhibits",[]))
           (root/"sec-corporate-event-document-review-2026.json").write_text(json.dumps(out,separators=(",",":")))
           print("SEC primary filing review:",out["status"],"reviewed:",out["reviewed"],"unavailable:",out["unavailable"],"filing/exhibit signals:",out["signalCount"],"exhibits reviewed:",out["exhibitsReviewed"],"of",out["sourceLeadCount"],"leads; bounded to",out["reviewLimit"])
           PY
