@@ -517,13 +517,21 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
  const totalReturned=records.length,hasNext=responses.some(result=>result.hasMore),pageSummary=responses.map(r=>r.search.label+': '+r.records.length+' records / '+r.pagesFetched+' page(s)'+(r.hasMore?' (more available; capped for map performance)':''));
  let quarterRollupText='Quarterly transaction totals unavailable; see USAspending source.';
  try{
-  const rollupResponse=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:'transactions',subawards:false,filters:{award_type_codes:['A','B','C','D','IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E','02','03','04','05','06','09','10','11','07','08'],time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]}})});
-  const rollupRaw=await rollupResponse.text();
-  if(!rollupResponse.ok)throw new Error('HTTP '+rollupResponse.status+' · '+rollupRaw.slice(0,300));
-  const rollupPayload=JSON.parse(rollupRaw),rollupRows=Array.isArray(rollupPayload.results)?rollupPayload.results:[];
+  const baseFilters={award_type_codes:['A','B','C','D','IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E','02','03','04','05','06','09','10','11','07','08'],time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]};
+  const postQuarterly=async level=>{
+   const response=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters:baseFilters})});
+   const raw=await response.text();if(!response.ok)throw new Error(level+' HTTP '+response.status+' · '+raw.slice(0,260));
+   const payload=JSON.parse(raw);return Array.isArray(payload.results)?payload.results:[];
+  };
+  const [obligationRows,outlayRows]=await Promise.all([postQuarterly('transactions'),postQuarterly('awards')]);
+  const key=item=>String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');
+  const outlayMap=new Map(outlayRows.map(item=>[key(item),item]));
   const money=value=>value===null||value===undefined?'Not reported':Number(value).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
-  quarterRollupText=rollupRows.length?rollupRows.map(item=>'Q'+String(item.time_period?.quarter??'?')+': obligations '+money(item.aggregated_amount)+' · outlays '+money(item.total_outlays)).join(' | '):'No quarterly transaction totals returned for this period.';
- }catch(rollupError){quarterRollupText='Quarterly transaction totals unavailable: '+String(rollupError.message||rollupError).slice(0,180)}
+  quarterRollupText=obligationRows.length?obligationRows.map(item=>{
+   const outlay=outlayMap.get(key(item));
+   return 'FY'+String(item.time_period?.fiscal_year||'?')+' Q'+String(item.time_period?.quarter||'?')+': obligations '+money(item.aggregated_amount)+' · outlays '+money(outlay?.total_outlays);
+  }).join(' | '):'No quarterly transaction totals returned for this period.';
+ }catch(rollupError){quarterRollupText='Quarterly totals partially or fully unavailable: '+String(rollupError.message||rollupError).slice(0,220)}
 
 
  reliabilityResults.usaspending={ok:failures.length===0,partial:failures.length>0,cors:false,http:200,ms:Math.round(performance.now()-requestStarted),checked:requestChecked,at:requestAt,dataTime:'',message:'HTTP 200 · '+totalReturned+' individual award records · '+pageSummary.join(', ')+(failures.length?' · '+failures.length+' category request(s) failed: '+failures.map(f=>f.category+' '+f.message).join(' | '):' · all '+responses.length+' categories returned valid JSON')+(hasNext?' · additional pages available':'')};
