@@ -638,7 +638,9 @@ jobs:
                       doc=docs[i] if i<len(docs) else ""
                       compact=accession.replace("-","")
                       filing_url="https://www.sec.gov/Archives/edgar/data/"+str(int(cik))+"/"+compact+"/"+doc if compact and doc else "https://www.sec.gov/edgar/browse/?CIK="+cik
-                      items.append({"form":form,"filingDate":filing_date,"reportDate":report_date,"accession":accession,"primaryDocument":doc,"url":filing_url})
+                      items_field=recent.get("items") or []
+                  filing_items=items_field[i] if i<len(items_field) else ""
+                  items.append({"form":form,"filingDate":filing_date,"reportDate":report_date,"accession":accession,"primaryDocument":doc,"items":filing_items,"url":filing_url})
                       if len(items)>=40: break
                   files=(data.get("filings") or {}).get("files") or []
                   output["issuers"][cik]={"name":name,"status":"ok","entityType":data.get("entityType"),"sic":data.get("sic"),"sicDescription":data.get("sicDescription"),"fiscalYearEnd":data.get("fiscalYearEnd"),"filingHistoryUrl":"https://www.sec.gov/edgar/browse/?CIK="+cik,"recentRelevantFilings":items,"olderArchiveFiles":[{"name":x.get("name"),"filingFrom":x.get("filingFrom"),"filingTo":x.get("filingTo")} for x in files[:12]],"filingsReturned":len(forms)}
@@ -651,6 +653,71 @@ jobs:
           (root/"sec-filing-history-2026.json").write_text(json.dumps(output,separators=(",",":")))
           print("SEC filing history:",output["status"],"candidate issuers:",len(issuers),"successful:",output["successful"],"failed:",output["failed"],"relevant filings:",sum(len(x.get("recentRelevantFilings",[])) for x in output["issuers"].values()))
           if not output["successful"]: raise SystemExit("No SEC filing histories retrieved")
+          PY
+      - name: Extract disclosed subsidiaries and corporate-event filing leads
+        run: |
+          python3 - <<'PY'
+          import json, re, time
+          from datetime import datetime, timezone
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+          root=Path("_site/data")
+          history=json.loads((root/"sec-filing-history-2026.json").read_text())
+          cross=json.loads((root/"award-sec-candidates-2026.json").read_text())
+          linked={}
+          for row in cross.get("candidates",[]):
+              cik=str(row.get("cik") or "").zfill(10)
+              if cik: linked.setdefault(cik,[]).append(row)
+          class Rows(HTMLParser):
+              def __init__(self): super().__init__(); self.inrow=False; self.parts=[]; self.rows=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag.lower()=="tr": self.inrow=True; self.parts=[]
+              def handle_endtag(self,tag):
+                  if tag.lower()=="tr" and self.inrow:
+                      value=" ".join(" ".join(self.parts).split())
+                      if value: self.rows.append(value)
+                      self.inrow=False
+              def handle_data(self,data):
+                  if self.inrow and data.strip(): self.parts.append(data.strip())
+          output={"schema":"bspm-sec-relationships-v1","source":"SEC EDGAR filing exhibits and submissions metadata","generated":datetime.now(timezone.utc).isoformat(),"issuerCount":0,"relationshipCount":0,"eventLeadCount":0,"issuers":{},"eventLeads":[],"limitations":["Subsidiary names are transcribed from the latest located Exhibit 21 / 21.1; the exhibit may omit entities or use shortened legal names.","A subsidiary disclosure does not by itself establish that the subsidiary received a particular federal award.","8-K Item 2.01 and S-4/F-4 filings are event leads only; inspect the complete filing before asserting a merger, acquisition or disposition.","No relationship is inferred from a ticker, name similarity or award crosswalk alone."]}
+          for n,(cik,issuer) in enumerate((history.get("issuers") or {}).items()):
+              if issuer.get("status")!="ok": continue
+              filings=issuer.get("recentRelevantFilings") or []
+              for filing in filings:
+                  form=filing.get("form","")
+                  if form in {"8-K","S-4","F-4"}:
+                      items=str(filing.get("items") or "")
+                      output["eventLeads"].append({"issuer":issuer.get("name"),"cik":cik,"form":form,"filingDate":filing.get("filingDate"),"reportDate":filing.get("reportDate"),"items":items,"url":filing.get("url"),"leadType":"8-K material-event filing" if form=="8-K" else "business-combination registration filing","awardIds":list(dict.fromkeys(x.get("awardId") for x in linked.get(cik,[]) if x.get("awardId")))[:10],"status":"unreviewed filing lead; no event conclusion"})
+              annual=next((x for x in filings if x.get("form") in {"10-K","20-F"} and x.get("accession")),None)
+              if not annual: continue
+              accession=annual["accession"].replace("-","")
+              base="https://www.sec.gov/Archives/edgar/data/"+str(int(cik))+"/"+accession+"/"
+              headers={"User-Agent":"Black Sheep Patriot Media Global Investigative Atlas bigrooster32@icloud.com","Accept":"application/json"}
+              try:
+                  req=Request(base+"index.json",headers=headers)
+                  with urlopen(req,timeout=25) as response: index=json.loads(response.read().decode("utf-8"))
+                  entries=(index.get("directory") or {}).get("item") or []
+                  exhibit=next((x.get("name") for x in entries if re.search(r"(?:ex|exhibit)[-_ ]?21(?:\.1)?",x.get("name",""),re.I) and x.get("name","").lower().endswith((".htm",".html",".txt"))),None)
+                  if not exhibit:
+                      output["issuers"][cik]={"issuer":issuer.get("name"),"status":"no_exhibit_21_found","annualFiling":annual.get("url"),"relationships":[]}
+                      continue
+                  req=Request(base+exhibit,headers={"User-Agent":headers["User-Agent"]})
+                  with urlopen(req,timeout=25) as response: body=response.read(2_500_000).decode("utf-8","replace")
+                  parser=Rows(); parser.feed(body)
+                  rows=[x for x in parser.rows if not re.search(r"^(?:name|subsidiary|jurisdiction|state of incorporation|entity name)\b",x,re.I)]
+                  rows=[x for x in rows if len(x)>2][:500]
+                  rel=[{"parentIssuer":issuer.get("name"),"parentCik":cik,"disclosedSubsidiaryText":x,"relationshipType":"listed in Exhibit 21 / subsidiary exhibit","filingDate":annual.get("filingDate"),"annualFilingUrl":annual.get("url"),"exhibitUrl":base+exhibit,"evidence":"SEC-filed exhibit row; legal identity and award linkage require independent verification","candidateAwardIds":list(dict.fromkeys(y.get("awardId") for y in linked.get(cik,[]) if y.get("awardId")))[:10]} for x in rows]
+                  output["issuers"][cik]={"issuer":issuer.get("name"),"status":"ok","annualFiling":annual.get("url"),"exhibitUrl":base+exhibit,"relationshipCount":len(rel),"relationships":rel}
+                  output["relationshipCount"]+=len(rel)
+              except Exception as error:
+                  output["issuers"][cik]={"issuer":issuer.get("name"),"status":"unavailable","message":str(error)[:240],"annualFiling":annual.get("url"),"relationships":[]}
+              if n%8==0: time.sleep(0.15)
+          output["issuerCount"]=len(output["issuers"])
+          output["eventLeadCount"]=len(output["eventLeads"])
+          output["status"]="ok" if output["relationshipCount"] or output["eventLeadCount"] else "partial"
+          (root/"sec-subsidiary-relationships-2026.json").write_text(json.dumps(output,separators=(",",":")))
+          print("SEC relationship evidence:",output["status"],"issuers:",output["issuerCount"],"subsidiary rows:",output["relationshipCount"],"event filing leads:",output["eventLeadCount"])
           PY
       - name: Build dated award and SEC filing research timeline
         run: |
