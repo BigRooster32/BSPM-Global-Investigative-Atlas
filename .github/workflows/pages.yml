@@ -99,3 +99,5 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+
+# Deployment trigger: keep globe-first feed-drawer refinements publishing on main.
