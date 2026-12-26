@@ -473,37 +473,48 @@ $('runAtlasSelfTest').onclick=runAtlasSelfTest;
 $('runAtlasLaunchAudit').onclick=runAtlasLaunchAudit;
 $('copyAtlasDiagnostics').onclick=async()=>{const output=$('atlasSelfTestOutput');if(!output.value)await runAtlasSelfTest();try{await navigator.clipboard.writeText($('atlasSelfTestOutput').value);$('atlasSelfTestSummary').textContent+=' Diagnostics copied to clipboard.'}catch(e){output.focus();output.select();$('atlasSelfTestSummary').textContent+=' Clipboard access blocked; diagnostic text is selected for manual copying.'}};
 function clearAtlasMarkers(){if(viewer)viewer.entities.values.filter(e=>String(e.id||'').startsWith('atlas-')).forEach(e=>viewer.entities.remove(e))}
-const atlasCountryLayerDefinitions={military:{label:'Military expenditure (% of GDP)',indicator:'MS.MIL.XPND.GD.ZS'},crime:{label:'Intentional homicides per 100,000 people',indicator:'VC.IHR.PSRC.P5'},earthhealth:{label:'CO₂ emissions (metric tons per person)',indicator:'EN.ATM.CO2E.PC'},economy:{label:'GDP growth (annual %)',indicator:'NY.GDP.MKTP.KD.ZG'}};
+const atlasCountryLayerDefinitions={military:{label:'Military expenditure (% of GDP)',indicator:'MS.MIL.XPND.GD.ZS',datasetKey:'military'},crime:{label:'Intentional homicides per 100,000 people',indicator:'VC.IHR.PSRC.P5'},earthhealth:{label:'CO₂ emissions (metric tons per person)',indicator:'EN.ATM.CO2E.PC'},economy:{label:'GDP growth (annual %)',indicator:'NY.GDP.MKTP.KD.ZG',datasetKey:'economy'}};
 async function loadCountryLayer(layer){
  const definition=atlasCountryLayerDefinitions[layer];
  if(!definition)throw new Error('Unsupported country intelligence layer: '+layer);
  const cached=atlasLayerCache[layer];
- if(cached&&Array.isArray(cached.data)&&Date.now()-cached.loadedAt<6*60*60*1000)return {data:cached.data,meta:{cached:true,sourceUrl:'https://api.worldbank.org/v2/country/all/indicator/'+encodeURIComponent(definition.indicator)+'?format=json&per_page=2000&date=2018:2025',count:cached.data.length,observationYear:Math.max(...cached.data.map(x=>Number(x.year)).filter(Number.isFinite)),retrievedAt:new Date(cached.loadedAt).toISOString()}};
- const [countryRows,indicatorResponse]=await Promise.all([
+ if(cached&&Array.isArray(cached.data)&&Date.now()-cached.loadedAt<6*60*60*1000)return {data:cached.data,meta:{cached:true,sourceUrl:'https://api.worldbank.org/v2/country/all/indicator/'+encodeURIComponent(definition.indicator)+'?format=json&per_page=2000&date=2010:2025',count:cached.data.length,observationYear:Math.max(...cached.data.map(x=>Number(x.year)).filter(Number.isFinite)),retrievedAt:new Date(cached.loadedAt).toISOString()}};
+ const [countryRows,snapshot]=await Promise.all([
   json('https://restcountries.com/v3.1/all?fields=name,cca3,latlng'),
-  json('https://api.worldbank.org/v2/country/all/indicator/'+encodeURIComponent(definition.indicator)+'?format=json&per_page=2000&date=2018:2025')
+  definition.datasetKey?fetch('data/worldbank-country-history.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null)
  ]);
  if(!Array.isArray(countryRows))throw new Error('Country reference service returned an unexpected response');
  const locations=new Map(countryRows.filter(c=>c.cca3&&Array.isArray(c.latlng)&&c.latlng.length>=2&&c.latlng.every(Number.isFinite)).map(c=>[c.cca3,{name:c.name?.common||c.cca3,latlng:c.latlng}]));
- const rows=indicatorResponse?.[1];
+ let rows=[],historicalRows=[];
+ if(definition.datasetKey){
+  const source=snapshot?.indicators?.[definition.datasetKey];
+  if(source?.status==='ok'&&Array.isArray(source.records)){historicalRows=source.records;rows=historicalRows}
+ }
+ if(!rows.length){
+  const indicatorResponse=await json('https://api.worldbank.org/v2/country/all/indicator/'+encodeURIComponent(definition.indicator)+'?format=json&per_page=2000&date=2010:2025');
+  rows=indicatorResponse?.[1];
+ }
  if(!Array.isArray(rows))throw new Error('World Bank returned no indicator observations for '+definition.label);
- const latest=new Map();
+ const byCountry=new Map();
  for(const row of rows){
   if(row.value===null||!row.countryiso3code)continue;
-  const old=latest.get(row.countryiso3code);
-  if(!old||Number(row.date)>Number(old.date))latest.set(row.countryiso3code,row);
+  if(!byCountry.has(row.countryiso3code))byCountry.set(row.countryiso3code,[]);
+  byCountry.get(row.countryiso3code).push(row);
  }
  const data=[];
- for(const [iso3,row] of latest){
-  const place=locations.get(iso3);
-  if(!place||!Number.isFinite(Number(row.value)))continue;
-  data.push({name:place.name,value:Number(row.value),year:String(row.date),place:{latlng:place.latlng},countryCode:iso3});
+ for(const [iso3,observations] of byCountry){
+  const place=locations.get(iso3);if(!place)continue;
+  observations.sort((a,b)=>Number(b.date)-Number(a.date));
+  const latest=observations[0];if(!Number.isFinite(Number(latest.value)))continue;
+  const history=observations.slice().sort((a,b)=>Number(a.date)-Number(b.date)).map(row=>({year:String(row.date),value:Number(row.value)}));
+  data.push({name:place.name,value:Number(latest.value),year:String(latest.date),history,place:{latlng:place.latlng},countryCode:iso3});
  }
  if(!data.length)throw new Error('No mappable country observations returned for '+definition.label);
  const loadedAt=Date.now();atlasLayerCache[layer]={label:definition.label,indicator:definition.indicator,data,loadedAt};
- return {data,meta:{cached:false,sourceUrl:'https://api.worldbank.org/v2/country/all/indicator/'+encodeURIComponent(definition.indicator)+'?format=json&per_page=2000&date=2018:2025',count:data.length,observationYear:Math.max(...data.map(x=>Number(x.year)).filter(Number.isFinite)),retrievedAt:new Date(loadedAt).toISOString()}};
+ const sourceUrl=definition.datasetKey?'data/worldbank-country-history.json':'https://api.worldbank.org/v2/country/all/indicator/'+encodeURIComponent(definition.indicator)+'?format=json&per_page=2000&date=2010:2025';
+ return {data,meta:{cached:false,sourceUrl,count:data.length,observationYear:Math.max(...data.map(x=>Number(x.year)).filter(Number.isFinite)),retrievedAt:snapshot?.retrieved||new Date(loadedAt).toISOString(),historicalYears:historicalRows.length?16:0}};
 }
-function showCountryLayer(layer,data){if(!viewer)return;const sorted=data.slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,45);sorted.forEach((x,i)=>{const ll=x.place.latlng;viewer.entities.add({id:'atlas-country-'+layer+'-'+i,name:x.name,position:Cesium.Cartesian3.fromDegrees(ll[1],ll[0],10000),point:{pixelSize:Math.max(6,Math.min(15,6+Math.sqrt(Math.abs(x.value))*1.2)),pixelOffset:new Cesium.Cartesian2(layer==='military'?-12:layer==='crime'?12:0,layer==='earthhealth'?-12:layer==='economy'?12:0),color:layer==='military'?Cesium.Color.ORANGE:layer==='crime'?Cesium.Color.RED:layer==='earthhealth'?Cesium.Color.LIME:Cesium.Color.CYAN,outlineColor:Cesium.Color.WHITE,outlineWidth:1},description:'<b>'+esc(x.name)+'</b><br>'+esc(atlasLayerCache[layer].label)+': '+esc(x.value.toFixed(2))+'<br>Observation year: '+esc(x.year)+'<br>Source: <a target="_blank" rel="noopener" href="https://data.worldbank.org/">World Bank</a>'})});$('layerDetail').textContent='Mapped '+sorted.length+' countries with latest available '+atlasLayerCache[layer].label+' observations. Marker sizes are visual comparisons, not risk scores.'}
+function showCountryLayer(layer,data){if(!viewer)return;const sorted=data.slice().sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,45);sorted.forEach((x,i)=>{const ll=x.place.latlng;viewer.entities.add({id:'atlas-country-'+layer+'-'+i,name:x.name,position:Cesium.Cartesian3.fromDegrees(ll[1],ll[0],10000),point:{pixelSize:Math.max(6,Math.min(15,6+Math.sqrt(Math.abs(x.value))*1.2)),pixelOffset:new Cesium.Cartesian2(layer==='military'?-12:layer==='crime'?12:0,layer==='earthhealth'?-12:layer==='economy'?12:0),color:layer==='military'?Cesium.Color.ORANGE:layer==='crime'?Cesium.Color.RED:layer==='earthhealth'?Cesium.Color.LIME:Cesium.Color.CYAN,outlineColor:Cesium.Color.WHITE,outlineWidth:1},description:'<b>'+esc(x.name)+'</b><br>'+esc(atlasLayerCache[layer].label)+': '+esc(x.value.toFixed(2))+'<br>Observation year: '+esc(x.year)+(x.history?.length?'<br>Historical observations: '+esc(x.history[0].year)+'–'+esc(x.history[x.history.length-1].year)+'<br>'+x.history.map(h=>esc(h.year)+': '+esc(Number(h.value).toLocaleString(undefined,{maximumFractionDigits:2}))).join(' · '):'')+'<br>Source: <a target="_blank" rel="noopener" href="https://data.worldbank.org/">World Bank</a>'})});$('layerDetail').textContent='Mapped '+sorted.length+' countries with latest available '+atlasLayerCache[layer].label+' observations. Marker sizes are visual comparisons, not risk scores.'}
 const atlasUsStateCenters={
  AL:[32.8067,-86.7911],AK:[61.3707,-152.4044],AZ:[33.7298,-111.4312],AR:[34.9697,-92.3731],CA:[36.1162,-119.6816],CO:[39.0598,-105.3111],CT:[41.5978,-72.7554],DE:[39.3185,-75.5071],FL:[27.7663,-81.6868],GA:[33.0406,-83.6431],HI:[21.0943,-157.4983],ID:[44.2405,-114.4788],IL:[40.3495,-88.9861],IN:[39.8494,-86.2583],IA:[42.0115,-93.2105],KS:[38.5266,-96.7265],KY:[37.6681,-84.6701],LA:[31.1695,-91.8678],ME:[44.6939,-69.3819],MD:[39.0639,-76.8021],MA:[42.2302,-71.5301],MI:[43.3266,-84.5361],MN:[45.6945,-93.9002],MS:[32.7416,-89.6787],MO:[38.4561,-92.2884],MT:[46.9219,-110.4544],NE:[41.1254,-98.2681],NV:[38.3135,-117.0554],NH:[43.4525,-71.5639],NJ:[40.2989,-74.5210],NM:[34.8405,-106.2485],NY:[42.1657,-74.9481],NC:[35.6301,-79.8064],ND:[47.5289,-99.7840],OH:[40.3888,-82.7649],OK:[35.5653,-96.9289],OR:[44.5720,-122.0709],PA:[40.5908,-77.2098],RI:[41.6809,-71.5118],SC:[33.8569,-80.9450],SD:[44.2998,-99.4388],TN:[35.7478,-86.6923],TX:[31.0545,-97.5635],UT:[40.1500,-111.8624],VT:[44.0459,-72.7107],VA:[37.7693,-78.1699],WA:[47.4009,-121.4905],WV:[38.4912,-80.9545],WI:[44.2685,-89.6165],WY:[42.7560,-107.3025],DC:[38.9072,-77.0369]
 };
