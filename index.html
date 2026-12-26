@@ -1832,15 +1832,15 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
  const escBridge=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  function refresh(){
   const current=select.value;
-  const issuers=corporateEntities.filter(x=>/CIK:\\d{10}/.test(String(x.identifier||'')));
-  select.innerHTML='<option value="">Choose a saved CIK entity…</option>'+issuers.map(x=>'<option value="'+escBridge(x.id)+'">'+escBridge(x.name)+' · '+escBridge((String(x.identifier).match(/CIK:\\d{10}/)||[])[0]||'')+'</option>').join('');
+  const issuers=corporateEntities.filter(x=>/CIK:\d{10}/.test(String(x.identifier||'')));
+  select.innerHTML='<option value="">Choose a saved CIK entity…</option>'+issuers.map(x=>'<option value="'+escBridge(x.id)+'">'+escBridge(x.name)+' · '+escBridge((String(x.identifier).match(/CIK:\d{10}/)||[])[0]||'')+'</option>').join('');
   if(issuers.some(x=>x.id===current))select.value=current;
   status.textContent=issuers.length+' saved SEC CIK entities available. Register an issuer in the linkage desk first if the list is empty.';
  }
  save.addEventListener('click',()=>{
   const award=$('bridgeAwardId').value.trim(),recipient=$('bridgeRecipient').value.trim(),uei=$('bridgeUei').value.trim(),entity=corporateEntities.find(x=>x.id===select.value),url=safeHttpUrl($('bridgeSource').value),notes=$('bridgeNotes').value.trim();
   if(!award||!recipient||!entity||!url||!notes){status.textContent='Required: award ID, exact recipient name, saved SEC issuer, valid primary-source URL, and notes explaining what the source establishes.';return}
-  const cik=(String(entity.identifier||'').match(/CIK:\\d{10}/)||[])[0]||'';
+  const cik=(String(entity.identifier||'').match(/CIK:\d{10}/)||[])[0]||'';
   if(!cik){status.textContent='Selected registry record has no valid CIK identifier.';return}
   const detail='Award ID: '+award+'; recipient UEI: '+(uei||'not supplied')+'; proposed SEC issuer CIK: '+cik+'. Researcher notes: '+notes+' IMPORTANT: This is an unreviewed candidate link, not proof that the award recipient and SEC registrant are the same legal entity.';
   relationshipLedger.unshift({id:'rel-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),entityA:recipient,entityB:entity.name,relationshipType:'Federal award ↔ SEC registrant candidate',status:'Unreviewed lead',sourceUrl:url,sourceTitle:'USAspending award '+award+' / SEC issuer '+cik, effectiveDate:'',notes:detail,createdAt:new Date().toISOString()});
