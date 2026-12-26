@@ -618,6 +618,7 @@ jobs:
           usa=load("usaspending-2026.json") or {}
           fed=load("fed-z1.json") or {}
           sec=load("sec-company-tickers.json") or {}
+          crosswalk=load("award-sec-candidates-2026.json") or {}
           checks=[]
           categories=usa.get("categories") or []
           expected={"contracts","indefinite-delivery contracts","grants","other financial assistance","direct payments and other assistance","loans"}
@@ -666,6 +667,10 @@ jobs:
           checks.append({"id":"fed_z1","label":"Federal Reserve Z.1 cache","status":"pass" if fed.get("status")=="ok" and fed_tables else "fail","detail":f"{len(fed_tables)} tables; release {fed.get('release') or 'not supplied'}; latest quarterly period {fed_periods[-1] if fed_periods else 'not identified'}. Quarterly release data, not live transactions."})
           sec_count=int(sec.get("count") or len(sec.get("issuers") or []))
           checks.append({"id":"sec_directory","label":"SEC issuer directory","status":"pass" if sec.get("status")=="ok" and sec_count>0 else "fail","detail":f"{sec_count:,} issuer records; retrieved {sec.get('retrieved') or 'time not supplied'}. Directory match is not proof of award-recipient legal identity."})
+          cross_count=int(crosswalk.get("candidateCount") or 0)
+          cross_scanned=int(crosswalk.get("recordsScanned") or 0)
+          cross_status="pass" if crosswalk.get("status")=="ok" else ("partial" if crosswalk else "fail")
+          checks.append({"id":"award_sec_candidate_crosswalk","label":"Federal award ↔ SEC candidate crosswalk","status":cross_status,"detail":f"{cross_count:,} name-match candidates from {cross_scanned:,} bounded USAspending award records; crosswalk retrieved {crosswalk.get('retrieved') or 'unknown'}. Exact normalized names and legal-suffix-stripped exact matches only. Candidates do not prove legal identity, ownership, control or award receipt."})
           severe=[c for c in checks if c["status"]=="fail"]
           partial=[c for c in checks if c["status"] not in ("pass",)]
           output={"schema":"bspm-atlas-integrity-v1","generated":datetime.now(timezone.utc).isoformat(),"period":{"start":"2024-01-01","end":"2026-12-25"},"status":"fail" if severe else ("partial" if partial else "pass"),"summary":{"checks":len(checks),"passed":sum(c["status"]=="pass" for c in checks),"partial_or_bounded":len(partial),"failed":len(severe)},"checks":checks,"interpretation":["USAspending award snapshot is capped at 500 records per category and may omit additional pages.","Quarterly obligations and award-level outlays are different measures.","No annual-vs-quarterly reconciliation is claimed where an exact comparable annual total is unavailable.","Federal Reserve Z.1 is quarterly and may be revised; it is not a real-time feed.","SEC issuer directory matches do not establish that an issuer and a federal award recipient are the same legal entity."]}
