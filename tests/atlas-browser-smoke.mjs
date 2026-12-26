@@ -111,6 +111,31 @@ try {
     throw new Error('Ocean overlay has missing samples but does not disclose unavailable/omitted values: ' + oceanText);
   }
 
+  // Verify the finance workspace's official Federal Reserve and USAspending
+  // datasets render in the live browser, not merely that their panels exist.
+  await page.locator('button[data-page="money"]').click();
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#page-money');
+    return panel && !panel.classList.contains('hidden');
+  }, null, { timeout: 15000 });
+  try {
+    await page.waitForFunction(() => /Loaded \\d+ official tables/i.test(document.querySelector('#fedZ1Status')?.textContent || ''), null, { timeout: 90000 });
+  } catch (error) {
+    throw new Error('Finance workspace did not load the official Federal Reserve Z.1 tables: ' + (document.querySelector('#fedZ1Status')?.innerText || error.message));
+  }
+  const fedStatus = await page.locator('#fedZ1Status').innerText();
+  const fedTableCount = await page.locator('#fedZ1Table option').count();
+  const fedRows = await page.locator('#fedZ1Results tbody tr').count();
+  if (fedTableCount < 1 || fedRows < 1) throw new Error('Federal Reserve Z.1 explorer loaded no selectable tables or result rows');
+  try {
+    await page.waitForFunction(() => /Historical period \\d{4}-\\d{2}-\\d{2}/i.test(document.querySelector('#usaHistoricalStatus')?.textContent || ''), null, { timeout: 30000 });
+  } catch (error) {
+    throw new Error('Historical USAspending reconciliation did not load: ' + (document.querySelector('#usaHistoricalStatus')?.innerText || error.message));
+  }
+  const usaStatus = await page.locator('#usaHistoricalStatus').innerText();
+  const usaRows = await page.locator('#usaHistoricalReconciliationRows tr').count();
+  if (!usaRows) throw new Error('Historical USAspending reconciliation rendered no comparison rows');
+
   if (browserErrors.length) {
     throw new Error('Uncaught browser JavaScript errors: ' + browserErrors.join(' | '));
   }
@@ -122,6 +147,7 @@ try {
     cesiumCanvasCount: canvasCount,
     weather: { usable: Number(weatherMatch[1]), requested: 42, summary: weatherText },
     ocean: { usable: Number(oceanMatch[1]), requested: 42, summary: oceanText },
+    finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },
     browserErrors,
     providerServerErrors: failedResponses
   }, null, 2));
