@@ -638,7 +638,7 @@ jobs:
                       doc=docs[i] if i<len(docs) else ""
                       compact=accession.replace("-","")
                       filing_url="https://www.sec.gov/Archives/edgar/data/"+str(int(cik))+"/"+compact+"/"+doc if compact and doc else "https://www.sec.gov/edgar/browse/?CIK="+cik
-                          items_field=recent.get("items") or []
+                      items_field=recent.get("items") or []
                       filing_items=items_field[i] if i<len(items_field) else ""
                       items.append({"form":form,"filingDate":filing_date,"reportDate":report_date,"accession":accession,"primaryDocument":doc,"items":filing_items,"url":filing_url})
                       if len(items)>=40: break
