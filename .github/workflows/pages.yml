@@ -28,6 +28,24 @@ jobs:
             mkdir -p _site/assets
             cp -a assets/. _site/assets/
           fi
+          # Keep the deployed ZIP-based app in sync with critical fixes in the root source.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start_token = "const atlasCountryLayerDefinitions="
+          end_token = "function showCountryLayer(layer,data){"
+          if start_token not in target:
+              start = source.find(start_token)
+              end = source.find(end_token, start)
+              if start < 0 or end < 0:
+                  raise SystemExit("Country-layer loader patch could not be located in root index.html")
+              if end_token not in target:
+                  raise SystemExit("Country-layer insertion point missing from deployed ZIP index.html")
+              target = target.replace(end_token, source[start:end] + end_token, 1)
+              target_path.write_text(target)
+          PY
           test -f _site/index.html
       - name: Configure Pages
         uses: actions/configure-pages@v5
