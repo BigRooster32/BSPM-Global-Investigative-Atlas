@@ -534,6 +534,75 @@ jobs:
           if output["status"] != "ok":
               raise SystemExit("SEC issuer directory refresh failed; refusing to publish an empty cache")
           PY
+      - name: Build USAspending recipient to SEC issuer candidate crosswalk
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from datetime import datetime, timezone
+          from pathlib import Path
+          root=Path("_site/data")
+          usa=json.loads((root/"usaspending-2026.json").read_text())
+          sec=json.loads((root/"sec-company-tickers.json").read_text())
+          def norm(value):
+              value=re.sub(r"[^A-Z0-9]+"," ",str(value or "").upper().replace("&"," AND "))
+              return " ".join(value.split())
+          suffixes={"INC","INCORPORATED","CORP","CORPORATION","CO","COMPANY","LLC","L L C","LP","L P","LTD","LIMITED","PLC"}
+          def core(value):
+              parts=norm(value).split()
+              while parts and parts[-1] in suffixes: parts.pop()
+              return " ".join(parts)
+          exact={}
+          core_index={}
+          for issuer in sec.get("issuers",[]):
+              name=norm(issuer.get("title"))
+              stripped=core(issuer.get("title"))
+              if name: exact.setdefault(name,[]).append(issuer)
+              if stripped: core_index.setdefault(stripped,[]).append(issuer)
+          candidates=[]; seen=set(); scanned=0
+          for category in usa.get("categories",[]):
+              for award in category.get("records",[]):
+                  scanned+=1
+                  recipient=award.get("Recipient Name") or award.get("recipient_name") or ""
+                  if not recipient: continue
+                  name=norm(recipient); base=core(recipient)
+                  hits=exact.get(name,[])
+                  match="exact_normalized"
+                  if not hits and base and len(base)>=5:
+                      hits=core_index.get(base,[])
+                      match="legal_suffix_normalized"
+                  for issuer in hits:
+                      key=(str(award.get("Award ID") or award.get("award_id") or ""),str(issuer.get("cik_str")))
+                      if key in seen: continue
+                      seen.add(key)
+                      generated=award.get("generated_internal_id")
+                      award_id=award.get("Award ID") or award.get("award_id") or ""
+                      cik=str(issuer.get("cik_str") or "").zfill(10)
+                      candidates.append({
+                        "category":category.get("label"),"awardId":award_id,
+                        "generatedInternalId":generated,"recipient":recipient,
+                        "uei":award.get("Recipient UEI") or award.get("recipient_uei"),
+                        "agency":award.get("Awarding Agency") or award.get("awarding_agency"),
+                        "description":award.get("Description") or award.get("description"),
+                        "baseObligationDate":award.get("Base Obligation Date") or award.get("base_obligation_date"),
+                        "awardAmount":award.get("Award Amount") or award.get("Loan Value") or award.get("award_amount"),
+                        "issuer":issuer.get("title"),"ticker":issuer.get("ticker"),
+                        "cik":cik,"matchType":match,
+                        "awardUrl":"https://www.usaspending.gov/award/"+str(generated)+"/" if generated else "https://www.usaspending.gov/search",
+                        "secUrl":"https://www.sec.gov/edgar/browse/?CIK="+cik
+                      })
+          output={
+            "schema":"bspm-award-sec-candidates-v1","status":"ok" if usa.get("status") in ("ok","partial") and sec.get("status")=="ok" else "partial",
+            "period":usa.get("period"),"retrieved":datetime.now(timezone.utc).isoformat(),
+            "usaSnapshotRetrieved":usa.get("retrieved"),"secDirectoryRetrieved":sec.get("retrieved"),
+            "usaSnapshotStatus":usa.get("status"),"secDirectoryCount":sec.get("count",0),
+            "recordsScanned":scanned,"candidateCount":len(candidates),
+            "method":"Exact normalized legal name, then exact match after stripping common legal suffixes. No fuzzy or ownership inference.",
+            "limitations":["The USAspending award sample is capped at 500 records per category and is not a complete recipient population.","Name matches are candidates only; they do not prove common legal identity, ownership, control, or that the issuer received the award.","Subsidiaries, joint ventures, DBAs, predecessor entities, parent companies and awardee UEIs require primary-document verification.","The SEC directory identifies registrants, not every private contractor or subsidiary."],
+            "candidates":candidates
+          }
+          (root/"award-sec-candidates-2026.json").write_text(json.dumps(output,separators=(",",":")))
+          print("Award/SEC crosswalk:",output["status"],"awards scanned:",scanned,"candidate links:",len(candidates))
+          PY
       - name: Build Atlas data integrity audit
         run: |
           python3 - <<'PY'
