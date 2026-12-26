@@ -441,6 +441,61 @@ jobs:
           if output["status"] != "ok":
               raise SystemExit("SEC issuer directory refresh failed; refusing to publish an empty cache")
           PY
+      - name: Build Atlas data integrity audit
+        run: |
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          root=Path("_site/data")
+          def load(name):
+              path=root/name
+              if not path.exists(): return None
+              try: return json.loads(path.read_text())
+              except Exception: return None
+          usa=load("usaspending-2026.json") or {}
+          fed=load("fed-z1.json") or {}
+          sec=load("sec-company-tickers.json") or {}
+          checks=[]
+          categories=usa.get("categories") or []
+          expected={"contracts","indefinite-delivery contracts","grants","other financial assistance","direct payments and other assistance","loans"}
+          names={str(c.get("label","")) for c in categories}
+          missing=sorted(expected-names)
+          succeeded=sum(1 for c in categories if int(c.get("pagesFetched") or 0)>0 and not c.get("error"))
+          checks.append({"id":"usa_category_coverage","label":"USAspending category retrieval","status":"pass" if not missing and succeeded==6 else ("partial" if succeeded else "fail"),"detail":f"{succeeded}/6 categories retrieved; missing categories: {', '.join(missing) if missing else 'none'}."})
+          capped=[c.get("label","") for c in categories if c.get("hasMore")]
+          ceiling=[c.get("label","") for c in categories if int(c.get("pagesFetched") or 0)>=5]
+          checks.append({"id":"usa_pagination","label":"USAspending pagination","status":"bounded" if categories else "fail","detail":f"Maximum 5 pages × 100 records per category. More pages reported for: {', '.join(capped) if capped else 'none in this request'}. Categories at page ceiling: {', '.join(ceiling) if ceiling else 'none'}. A bounded sample is not a complete national census."})
+          quarterly=usa.get("quarterly") or {}
+          def quarter_set(rows):
+              found=set()
+              for row in rows or []:
+                  period=row.get("time_period") or {}
+                  fy=str(period.get("fiscal_year") or "")
+                  q=str(period.get("quarter") or "")
+                  if fy=="2026" and q in {"1","2","3","4"}: found.add("Q"+q)
+              return sorted(found)
+          obligations=quarter_set(quarterly.get("transactions"))
+          outlays=quarter_set(quarterly.get("awards"))
+          def qcheck(metric,quarters,errors):
+              missingq=sorted({"Q1","Q2","Q3","Q4"}-set(quarters))
+              status="pass" if len(quarters)==4 and not errors else ("partial" if quarters or errors else "fail")
+              return {"id":"usa_quarterly_"+metric,"label":"USAspending quarterly "+metric,"status":status,"detail":f"2026 quarters present: {', '.join(quarters) if quarters else 'none'}; missing: {', '.join(missingq) if missingq else 'none'}. "+("Annual comparator is not supplied by this snapshot; no annual reconciliation is claimed." if metric=="obligations" else "Outlays remain separate from obligations; no cross-metric addition or reconciliation is claimed.")}
+          errors=quarterly.get("errors") or []
+          checks.append(qcheck("obligations",obligations,errors))
+          checks.append(qcheck("outlays",outlays,errors))
+          fed_tables=fed.get("tables") or []
+          fed_periods=sorted(set(p for table in fed_tables for p in (table.get("periods") or []) if ":Q" in p))
+          checks.append({"id":"fed_z1","label":"Federal Reserve Z.1 cache","status":"pass" if fed.get("status")=="ok" and fed_tables else "fail","detail":f"{len(fed_tables)} tables; release {fed.get('release') or 'not supplied'}; latest quarterly period {fed_periods[-1] if fed_periods else 'not identified'}. Quarterly release data, not live transactions."})
+          sec_count=int(sec.get("count") or len(sec.get("issuers") or []))
+          checks.append({"id":"sec_directory","label":"SEC issuer directory","status":"pass" if sec.get("status")=="ok" and sec_count>0 else "fail","detail":f"{sec_count:,} issuer records; retrieved {sec.get('retrieved') or 'time not supplied'}. Directory match is not proof of award-recipient legal identity."})
+          severe=[c for c in checks if c["status"]=="fail"]
+          partial=[c for c in checks if c["status"] not in ("pass",)]
+          output={"schema":"bspm-atlas-integrity-v1","generated":datetime.now(timezone.utc).isoformat(),"period":{"start":"2026-01-01","end":"2026-12-25"},"status":"fail" if severe else ("partial" if partial else "pass"),"summary":{"checks":len(checks),"passed":sum(c["status"]=="pass" for c in checks),"partial_or_bounded":len(partial),"failed":len(severe)},"checks":checks,"interpretation":["USAspending award snapshot is capped at 500 records per category and may omit additional pages.","Quarterly obligations and award-level outlays are different measures.","No annual-vs-quarterly reconciliation is claimed where an exact comparable annual total is unavailable.","Federal Reserve Z.1 is quarterly and may be revised; it is not a real-time feed.","SEC issuer directory matches do not establish that an issuer and a federal award recipient are the same legal entity."]}
+          (root/"atlas-integrity-2026.json").write_text(json.dumps(output,separators=(",",":")))
+          print("Atlas integrity audit:",output["status"],"checks:",output["summary"])
+          for check in checks: print(check["status"].upper(),check["label"],"—",check["detail"])
+          PY
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
