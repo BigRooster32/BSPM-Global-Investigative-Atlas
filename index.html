@@ -265,7 +265,8 @@ function initGlobe(){
     const detail=String(entityDescription).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
     const pos=hit.id.position?.getValue(viewer.clock.currentTime);
     if(pos){const q=Cesium.Cartographic.fromCartesian(pos);selected={lat:Cesium.Math.toDegrees(q.latitude),lon:Cesium.Math.toDegrees(q.longitude)};$('coords').textContent='Selected intelligence record: '+selected.lat.toFixed(3)+', '+selected.lon.toFixed(3);$('oLat').value=selected.lat.toFixed(3);$('oLon').value=selected.lon.toFixed(3);$('copyGlobeCoordinates').disabled=false;}
-    atlasInspectedMappedRecord=true;atlasSourceReviewMarked=false;\n    showGlobeSelection(entityName,detail.slice(0,700)||'No additional source description is available.');
+    atlasInspectedMappedRecord=true;atlasSourceReviewMarked=false;
+    showGlobeSelection(entityName,detail.slice(0,700)||'No additional source description is available.');
     if(String(hit.id.id||'').startsWith('atlas-country-')){$('countryProfileQuery').value=entityName;buildCountryProfile(entityName);}
     return;
    }
