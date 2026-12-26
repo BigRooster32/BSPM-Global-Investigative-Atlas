@@ -62,22 +62,19 @@ jobs:
           # Sync the workspace-guide audit correction into the ZIP-based Pages app.
           python3 - <<'PY'
           from pathlib import Path
-          import re
           source = Path("index.html").read_text()
           target_path = Path("_site/index.html")
           target = target_path.read_text()
           marker = "const documentedPages=pages.filter(name=>Object.prototype.hasOwnProperty.call(workspaceGuides,name)).length;"
-          start = source.find(marker)
-          if start < 0:
-              raise SystemExit("Workspace-guide audit correction missing from root index.html")
-          end = source.find("check('Investigation workflow','Guided steps'", start)
-          if end < 0:
-              raise SystemExit("Workspace-guide audit correction boundary missing from root index.html")
-          corrected = source[start:end]
-          pattern = r"const documentedPages=.*?check\\('Investigation workflow','Guided steps'"
-          if not re.search(pattern, target, flags=re.S):
-              raise SystemExit("Workspace-guide audit block not found in deployed ZIP index.html")
-          target = re.sub(pattern, corrected + "check('Investigation workflow','Guided steps'", target, count=1, flags=re.S)
+          boundary = "check('Investigation workflow','Guided steps'"
+          ss = source.find(marker)
+          se = source.find(boundary, ss)
+          ts = target.find("const documentedPages=")
+          te = target.find(boundary, ts)
+          if min(ss, se, ts, te) < 0:
+              raise SystemExit("Workspace-guide audit block could not be located in source and deployed bundle")
+          corrected = source[ss:se]
+          target = target[:ts] + corrected + target[te:]
           target_path.write_text(target)
           PY
 
