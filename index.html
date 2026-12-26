@@ -2011,12 +2011,20 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
 <script>
 (()=>{const status=document.getElementById("awardSecCrosswalkStatus"),results=document.getElementById("awardSecCrosswalkResults");if(!status||!results)return;
 const escText=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-fetch("data/award-sec-candidates-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(data=>{
-status.textContent="Period "+(data.period?.start||"2026-01-01")+" to "+(data.period?.end||"2026-12-25")+" · "+Number(data.recordsScanned||0).toLocaleString()+" award records scanned · "+Number(data.candidateCount||0).toLocaleString()+" candidate links · retrieved "+(data.retrieved||"time unavailable")+" · source status "+data.status;
-const rows=(data.candidates||[]).slice(0,100);
-results.innerHTML=rows.length?rows.map(x=>'<div class="item"><b>'+escText(x.recipient||"Recipient")+' ↔ '+escText(x.issuer||"SEC issuer")+'</b><small>'+escText(x.category)+' · Award '+escText(x.awardId)+' · UEI '+escText(x.uei||"not supplied")+' · '+escText(x.matchType)+' · CIK '+escText(x.cik)+' · '+escText(x.ticker||"no ticker")+'</small><small>'+escText(x.description||"")+' · Base obligation '+escText(x.baseObligationDate||"not supplied")+'</small><div><a href="'+escText(x.awardUrl)+'" target="_blank" rel="noopener">USAspending award ↗</a> · <a href="'+escText(x.secUrl)+'" target="_blank" rel="noopener">SEC issuer ↗</a></div><small>Candidate only — verify recipient legal identity, UEI, subsidiaries and filing evidence.</small></div>').join(""):'<div class="muted">No exact-name candidates in the current bounded snapshot. This does not mean no corporate relationship exists.</div>';
-if((data.candidates||[]).length>100)results.insertAdjacentHTML("beforeend",'<div class="muted">Showing first 100 of '+Number(data.candidateCount).toLocaleString()+' candidates. The machine-readable JSON contains the full generated candidate list.</div>');
-}).catch(error=>{status.textContent="Crosswalk unavailable: "+error.message;results.textContent="No crosswalk was loaded; this is not evidence that no matches exist."});
+Promise.all([
+ fetch("data/award-sec-candidates-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Crosswalk HTTP "+r.status);return r.json()}),
+ fetch("data/sec-filing-history-2026.json?"+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("SEC filing history HTTP "+r.status);return r.json()})
+]).then(([data,filings])=>{
+ status.textContent="Period "+(data.period?.start||"2026-01-01")+" to "+(data.period?.end||"2026-12-25")+" · "+Number(data.recordsScanned||0).toLocaleString()+" award records scanned · "+Number(data.candidateCount||0).toLocaleString()+" name-match candidates · SEC filing histories "+Number(filings.successful||0)+"/"+Number(filings.candidateIssuers||0)+" issuers · retrieved "+(filings.retrieved||"time unavailable");
+ const rows=(data.candidates||[]).slice(0,100);
+ results.innerHTML=rows.length?rows.map(x=>{
+  const issuer=filings.issuers?.[String(x.cik||"").padStart(10,"0")]||{},recent=(issuer.recentRelevantFilings||[]).slice(0,4);
+  const filingHtml=recent.length?'<small>Recent SEC filings: '+recent.map(f=>'<a href="'+escText(f.url)+'" target="_blank" rel="noopener">'+escText(f.form)+' · '+escText(f.filingDate)+'</a>').join(' · ')+'</small>':'<small>Recent filing details unavailable in this refresh; open SEC filing history.</small>';
+  const archives=(issuer.olderArchiveFiles||[]).slice(0,3).map(a=>escText(a.filingFrom||"")+"–"+escText(a.filingTo||"")).join(" · ");
+  return '<div class="item"><b>'+escText(x.recipient||"Recipient")+' ↔ '+escText(x.issuer||"SEC issuer")+'</b><small>'+escText(x.category)+' · Award '+escText(x.awardId)+' · UEI '+escText(x.uei||"not supplied")+' · '+escText(x.matchType)+' · CIK '+escText(x.cik)+' · '+escText(x.ticker||"no ticker")+'</small><small>'+escText(x.description||"")+' · Base obligation '+escText(x.baseObligationDate||"not supplied")+'</small><div><a href="'+escText(x.awardUrl)+'" target="_blank" rel="noopener">USAspending award ↗</a> · <a href="'+escText(x.secUrl)+'" target="_blank" rel="noopener">SEC issuer ↗</a></div>'+filingHtml+(archives?'<small>Older SEC archive ranges available: '+archives+'</small>':'')+'<small>Candidate only — filings may document corporate events, but verify the legal relationship and relevant filing text.</small></div>';
+ }).join(""):'<div class="muted">No exact-name candidates in the current bounded snapshot. This does not mean no corporate relationship exists.</div>';
+ if((data.candidates||[]).length>100)results.insertAdjacentHTML("beforeend",'<div class="muted">Showing first 100 of '+Number(data.candidateCount).toLocaleString()+' candidates. The machine-readable JSON contains the full generated candidate list.</div>');
+}).catch(error=>{status.textContent="Crosswalk or SEC filing history unavailable: "+error.message;results.textContent="No filing history was loaded; this is not evidence that no corporate relationship exists."});
 })();
 </script>
 <!-- BSPM SEC AWARD LINK DESK: END --><!-- BSPM HISTORICAL RECONCILIATION EXPLORER: BEGIN -->
