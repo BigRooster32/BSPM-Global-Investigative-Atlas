@@ -517,8 +517,10 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
  const searches=[
   {label:'contracts',codes:['A','B','C','D'],fields:[...commonFields,'Award Amount','Total Outlays','Contract Award Type'],sort:'Award Amount',amountField:'Award Amount'},
   {label:'indefinite-delivery contracts',codes:['IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E'],fields:[...commonFields,'Award Amount','Total Outlays','Contract Award Type'],sort:'Award Amount',amountField:'Award Amount'},
-  {label:'assistance and grants',codes:['02','03','04','05','06','09','10','11'],fields:[...commonFields,'Award Amount','Total Outlays','Award Type'],sort:'Award Amount',amountField:'Award Amount'},
-  {label:'loans',codes:['07','08'],fields:[...commonFields,'Issued Date','Loan Value','Subsidy Cost'],sort:'Loan Value',amountField:'Loan Value'}
+  {label:'grants',codes:['02','03','04','05','F001','F002'],fields:[...commonFields,'Award Amount','Total Outlays','Award Type'],sort:'Award Amount',amountField:'Award Amount'},
+  {label:'other financial assistance',codes:['06','10','F006','F007'],fields:[...commonFields,'Award Amount','Total Outlays','Award Type'],sort:'Award Amount',amountField:'Award Amount'},
+  {label:'direct payments and other assistance',codes:['09','11','-1','F005','F008','F009','F010'],fields:[...commonFields,'Award Amount','Total Outlays','Award Type'],sort:'Award Amount',amountField:'Award Amount'},
+  {label:'loans',codes:['07','08','F003','F004'],fields:[...commonFields,'Issued Date','Loan Value','Subsidy Cost'],sort:'Loan Value',amountField:'Loan Value'}
  ];
  const pageSize=100,maxPagesPerCategory=3;
  const settled=await Promise.allSettled(searches.map(async search=>{
@@ -542,11 +544,27 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
  const totalReturned=records.length,hasNext=responses.some(result=>result.hasMore),pageSummary=responses.map(r=>r.search.label+': '+r.records.length+' records / '+r.pagesFetched+' page(s)'+(r.hasMore?' (more available; capped for map performance)':''));
  let quarterRollupText='Quarterly transaction totals unavailable; see USAspending source.';
  try{
-  const baseFilters={award_type_codes:['A','B','C','D','IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E','02','03','04','05','06','09','10','11','07','08'],time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]};
+  const awardGroups=[
+   ['A','B','C','D'],['IDV_A','IDV_B','IDV_B_A','IDV_B_B','IDV_B_C','IDV_C','IDV_D','IDV_E'],
+   ['02','03','04','05','F001','F002'],['06','10','F006','F007'],
+   ['09','11','-1','F005','F008','F009','F010'],['07','08','F003','F004']
+  ];
   const postQuarterly=async level=>{
-   const response=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters:baseFilters})});
-   const raw=await response.text();if(!response.ok)throw new Error(level+' HTTP '+response.status+' · '+raw.slice(0,260));
-   const payload=JSON.parse(raw);return Array.isArray(payload.results)?payload.results:[];
+   const responses=await Promise.all(awardGroups.map(async codes=>{
+    const filters={award_type_codes:codes,time_period:[{start_date:selectedPeriod.start,end_date:endDate,date_type:'action_date'}]};
+    const response=await fetch('https://api.usaspending.gov/api/v2/search/spending_over_time/',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({group:'quarter',spending_level:level,filters})});
+    const raw=await response.text();if(!response.ok)throw new Error(level+' '+codes.join('/')+' HTTP '+response.status+' · '+raw.slice(0,180));
+    const payload=JSON.parse(raw);return Array.isArray(payload.results)?payload.results:[];
+   }));
+   const totals=new Map();
+   responses.flat().forEach(item=>{
+    const key=String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');
+    if(!totals.has(key))totals.set(key,{time_period:item.time_period,aggregated_amount:0,total_outlays:0,hasAmount:false,hasOutlays:false});
+    const target=totals.get(key);
+    if(item.aggregated_amount!==null&&item.aggregated_amount!==undefined){target.aggregated_amount+=Number(item.aggregated_amount)||0;target.hasAmount=true}
+    if(item.total_outlays!==null&&item.total_outlays!==undefined){target.total_outlays+=Number(item.total_outlays)||0;target.hasOutlays=true}
+   });
+   return [...totals.values()].sort((a,b)=>String(a.time_period?.fiscal_year).localeCompare(String(b.time_period?.fiscal_year))||Number(a.time_period?.quarter)-Number(b.time_period?.quarter));
   };
   const [obligationRows,outlayRows]=await Promise.all([postQuarterly('transactions'),postQuarterly('awards')]);
   const key=item=>String(item.time_period?.fiscal_year||'')+'-Q'+String(item.time_period?.quarter||'');
@@ -554,7 +572,7 @@ async function renderGovernmentSpendingGlobe(expectedVersion){
   const money=value=>value===null||value===undefined?'Not reported':Number(value).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
   quarterRollupText=obligationRows.length?obligationRows.map(item=>{
    const outlay=outlayMap.get(key(item));
-   return 'FY'+String(item.time_period?.fiscal_year||'?')+' Q'+String(item.time_period?.quarter||'?')+': obligations '+money(item.aggregated_amount)+' · outlays '+money(outlay?.total_outlays);
+   return 'FY'+String(item.time_period?.fiscal_year||'?')+' Q'+String(item.time_period?.quarter||'?')+': obligations '+(item.hasAmount?money(item.aggregated_amount):'Not reported')+' · outlays '+(outlay?.hasAmount?money(outlay.aggregated_amount):'Not reported');
   }).join(' | '):'No quarterly transaction totals returned for this period.';
  }catch(rollupError){quarterRollupText='Quarterly totals partially or fully unavailable: '+String(rollupError.message||rollupError).slice(0,220)}
 
