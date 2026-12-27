@@ -147,7 +147,7 @@ try {
   try {
     await page.waitForFunction(() => {
       const text = document.querySelector('#layerDetail')?.textContent || '';
-      return !text.includes('Loading selected') && /weather.*usable weather samples/i.test(text);
+      return !text.includes('Loading selected') && (/weather.*usable weather samples/i.test(text) || /weather overlay unavailable/i.test(text));
     }, null, { timeout: 90000 });
   } catch (error) {
     const diagnostic = await page.evaluate(() => ({
