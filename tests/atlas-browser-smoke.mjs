@@ -29,6 +29,24 @@ try {
   const canvasCount = await page.locator('#globe canvas').count();
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
 
+  // Exercise all ten specialist globe workspaces before deeper layer checks.
+  const specialistKeys = ['weather','ocean','hazards','satellite','earth','space','finance','defense','investigations','command'];
+  const specialistButtons = await page.locator('#specialistGlobeHub [data-specialist-globe]').count();
+  if (specialistButtons !== specialistKeys.length) throw new Error('Specialist globe network expected ten workspaces; found ' + specialistButtons);
+  for (const key of specialistKeys) {
+    await page.locator('#specialistGlobeHub [data-specialist-globe="' + key + '"]').click();
+    await page.waitForFunction(value => {
+      const button = document.querySelector('#specialistGlobeHub [data-specialist-globe="' + value + '"]');
+      return button?.getAttribute('aria-pressed') === 'true' && document.querySelector('#specialistGlobeStatus')?.textContent?.trim().length > 0;
+    }, key, { timeout: 15000 });
+  }
+  const specialistGlobeState = await page.evaluate(() => ({
+    selected: document.querySelector('#specialistGlobeHub [data-specialist-globe][aria-pressed="true"]')?.dataset.specialistGlobe || null,
+    status: document.querySelector('#specialistGlobeStatus')?.textContent || null,
+    description: document.querySelector('#specialistGlobeDescription')?.textContent || null
+  }));
+  if (specialistGlobeState.selected !== 'command') throw new Error('Earth Command did not restore as the selected specialist workspace');
+
   // Exercise the actual globe controls, not only their presence in the self-audit.
   const globeControls = await page.evaluate(() => ({
     satellite: !!document.querySelector('#satelliteView'),
@@ -64,8 +82,9 @@ try {
     throw new Error('Globe did not return to 3D satellite mode after control exercise: ' + JSON.stringify(globeControlState));
   }
 
-  // Verify terrain either connects or reports an honest WGS84 ellipsoid fallback.
-  await page.evaluate(() => document.querySelector('#terrainView')?.click());
+  // Terrain is requested automatically when Cesium initializes. Wait for that
+  // request rather than clicking the toggle a second time (which could turn a
+  // successfully connected provider back off and leave the test waiting forever).
   await page.waitForFunction(() => ['enabled','fallback'].includes(window.__bspmGlobeDiagnostics?.terrain?.state), null, { timeout: 45000 });
   const terrainState = await page.evaluate(() => ({
     ...window.__bspmGlobeDiagnostics.terrain,
@@ -452,6 +471,7 @@ try {
     url,
     httpStatus: response.status(),
     cesiumCanvasCount: canvasCount,
+    specialistGlobes: specialistGlobeState,
     weather: { usable: Number(weatherMatch[1]), requested: 42, summary: weatherText },
     ocean: { usable: Number(oceanMatch[1]), requested: 42, summary: oceanText },
     finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },
