@@ -11,11 +11,9 @@ from pathlib import Path
 BASE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
 REPORTERS = [
     ("842", "United States"), ("156", "China"), ("276", "Germany"),
-    ("392", "Japan"), ("826", "United Kingdom"), ("124", "Canada"),
-    ("356", "India"), ("410", "Republic of Korea"), ("36", "Australia"),
-    ("76", "Brazil"),
+    ("392", "Japan"), ("826", "United Kingdom"), ("356", "India"),
 ]
-YEARS = [2023, 2024, 2025]
+YEARS = [2024, 2025]
 rows, failures = [], []
 retrieved = datetime.now(timezone.utc).isoformat()
 
@@ -27,18 +25,18 @@ def fetch(reporter, year):
     })
     url = BASE + "?" + params
     last = None
-    for attempt in range(4):
+    for attempt in range(3):
         try:
             req = urllib.request.Request(url, headers={
                 "User-Agent": "Black Sheep Patriot Media Global Investigative Atlas contact @Bigrooster32",
                 "Accept": "application/json",
             })
-            with urllib.request.urlopen(req, timeout=45) as response:
+            with urllib.request.urlopen(req, timeout=20) as response:
                 payload = json.load(response)
             return url, payload
         except Exception as exc:
             last = str(exc)
-            if attempt < 3:
+            if attempt < 2:
                 time.sleep(2 ** attempt)
     raise RuntimeError(last or "unknown request error")
 
