@@ -29,6 +29,41 @@ try {
   const canvasCount = await page.locator('#globe canvas').count();
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
 
+  // Exercise the actual globe controls, not only their presence in the self-audit.
+  const globeControls = await page.evaluate(() => ({
+    satellite: !!document.querySelector('#satelliteView'),
+    street: !!document.querySelector('#streetView'),
+    topo: !!document.querySelector('#topoView'),
+    view2d: !!document.querySelector('#view2d'),
+    view3d: !!document.querySelector('#view3d'),
+    terrain: !!document.querySelector('#terrainView')
+  }));
+  if (!globeControls.satellite || !globeControls.street || !globeControls.topo || !globeControls.view2d || !globeControls.view3d) {
+    throw new Error('Globe is missing one or more basemap / 2D / 3D controls: ' + JSON.stringify(globeControls));
+  }
+  for (const [control, expected] of [['streetView','street'],['topoView','topo'],['satelliteView','satellite']]) {
+    await page.evaluate(id => document.querySelector('#' + id)?.click(), control);
+    await page.waitForFunction(value => window.__bspmSelectedBasemap === value, expected, { timeout: 15000 });
+  }
+  await page.evaluate(() => document.querySelector('#view2d')?.click());
+  await page.waitForFunction(() => window.__atlasViewer?.scene?.mode === 2 || document.querySelector('#globe')?.__cesiumViewer?.scene?.mode === 2 || (typeof viewer !== 'undefined' && viewer?.scene?.mode === 2), null, { timeout: 20000 }).catch(async () => {
+    const mode = await page.evaluate(() => typeof viewer !== 'undefined' ? viewer?.scene?.mode : null);
+    if (mode !== 2) throw new Error('Globe did not transition into Cesium 2D mode; observed scene mode: ' + mode);
+  });
+  await page.evaluate(() => document.querySelector('#view3d')?.click());
+  await page.waitForFunction(() => typeof viewer !== 'undefined' && viewer?.scene?.mode === 3, null, { timeout: 20000 });
+  await page.evaluate(() => document.querySelector('#satelliteView')?.click());
+  await page.waitForFunction(() => window.__bspmSelectedBasemap === 'satellite', null, { timeout: 15000 });
+  const globeControlState = await page.evaluate(() => ({
+    basemap: window.__bspmSelectedBasemap,
+    sceneMode: typeof viewer !== 'undefined' ? viewer?.scene?.mode : null,
+    imageryLayers: typeof viewer !== 'undefined' ? viewer?.imageryLayers?.length : 0,
+    terrainControlPresent: !!document.querySelector('#terrainView')
+  }));
+  if (globeControlState.sceneMode !== 3 || globeControlState.imageryLayers < 2) {
+    throw new Error('Globe did not return to 3D satellite mode after control exercise: ' + JSON.stringify(globeControlState));
+  }
+
   // The redesigned Atlas keeps layer controls in a closed floating console.
   // Open it before interacting with weather/ocean controls.
   await page.locator('[data-atlas-layers]').click();
