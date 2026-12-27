@@ -178,9 +178,49 @@ try {
     caseTitle: !!document.querySelector('#caseTitle'),
     caseEntities: !!document.querySelector('#caseEntities'),
     caseSave: !!document.querySelector('#caseSave'),
-    notebook: !!document.querySelector('#researchNotebook')
+    notebookTitle: !!document.querySelector('#notebookTitle'),
+    notebookBody: !!document.querySelector('#notebookBody'),
+    notebookSave: !!document.querySelector('#notebookSave'),
+    notebookList: !!document.querySelector('#notebookList'),
+    notebookExport: !!document.querySelector('#notebookExport'),
+    notebookCsv: !!document.querySelector('#notebookCsv'),
+    notebookImport: !!document.querySelector('#notebookImport'),
+    notebookStatus: !!document.querySelector('#notebookStatus')
   }));
   if (!investigationControls.caseTitle || !investigationControls.caseSave) throw new Error('Investigation case workspace is missing its core create controls');
+  if (!investigationControls.notebookTitle || !investigationControls.notebookBody || !investigationControls.notebookSave || !investigationControls.notebookList || !investigationControls.notebookExport || !investigationControls.notebookCsv || !investigationControls.notebookImport) {
+    throw new Error('Research notebook is missing one or more create, list, import or export controls');
+  }
+
+  // Exercise a real notebook write/read cycle with a uniquely marked test
+  // entry, then remove only that entry. This verifies local persistence
+  // without retaining test data or changing any pre-existing user records.
+  const notebookMarker = 'ATLAS-SMOKE-' + Date.now();
+  await page.locator('#notebookTitle').fill(notebookMarker);
+  await page.locator('#notebookBody').fill('Browser smoke test: local save and reload persistence verification.');
+  await page.locator('#notebookTags').fill('automated-test');
+  await page.locator('#notebookSave').click();
+  await page.waitForFunction(marker => {
+    const list = document.querySelector('#notebookList')?.innerText || '';
+    const status = document.querySelector('#notebookStatus')?.innerText || '';
+    return list.includes(marker) && /Saved locally/i.test(status);
+  }, notebookMarker, { timeout: 10000 });
+  const notebookStored = await page.evaluate(marker => {
+    const entries = JSON.parse(localStorage.getItem('bspm_research_notebook_v1') || '[]');
+    return entries.some(entry => entry.title === marker && entry.body.includes('local save and reload'));
+  }, notebookMarker);
+  if (!notebookStored) throw new Error('Research notebook entry did not persist to its local browser store');
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForSelector('#notebookList', { timeout: 30000 });
+  await page.waitForFunction(marker => (document.querySelector('#notebookList')?.innerText || '').includes(marker), notebookMarker, { timeout: 15000 });
+  const testNote = page.locator('#notebookList .item').filter({ hasText: notebookMarker });
+  page.once('dialog', dialog => dialog.accept());
+  await testNote.locator('[data-notebook-delete]').click();
+  await page.waitForFunction(marker => {
+    const entries = JSON.parse(localStorage.getItem('bspm_research_notebook_v1') || '[]');
+    return !entries.some(entry => entry.title === marker);
+  }, notebookMarker, { timeout: 10000 });
+  const notebook = { controls: investigationControls, saveReadReloadDelete: true };
   await page.evaluate(() => document.querySelector('button[data-page="evidence"]')?.click());
   await page.waitForFunction(() => {
     const panel = document.querySelector('#page-evidence');
@@ -251,7 +291,7 @@ try {
     ocean: { usable: Number(oceanMatch[1]), requested: 42, summary: oceanText },
     finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },
     corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },
-    investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
+    investigativeWorkspace: { notebook, controls: investigationControls, evidence: evidenceControls },
     evidenceChainIndex,
     tradeIntelligence: { status: tradeStatus, coverage: tradeCoverage, rows: tradeRows, reporterOptions: tradeReporterOptions },
     strategicCommodities: { status: commodityStatus, coverage: commodityCoverage, rows: commodityRows, reporterOptions: commodityReporterOptions, chapterOptions: commodityChapterOptions, filteredEnergyStatus: energyCommodityStatus },
