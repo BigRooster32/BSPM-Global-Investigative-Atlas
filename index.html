@@ -316,7 +316,7 @@ async function enableTerrain(){
  d.state='loading';d.updatedAt=new Date().toISOString();d.error=null;$('terrainView')?.setAttribute('aria-pressed','false');setGlobeStatus('Connecting global elevation terrain…');
  atlasTerrainPromise=(async()=>{try{
   if(!Cesium.ArcGISTiledElevationTerrainProvider?.fromUrl)throw Error('This Cesium build does not include the ArcGIS elevation provider');
-  const terrain=await Cesium.ArcGISTiledElevationTerrainProvider.fromUrl('https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer');
+  const terrain=await Promise.race([Cesium.ArcGISTiledElevationTerrainProvider.fromUrl('https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer'),new Promise((_,reject)=>setTimeout(()=>reject(Error('ArcGIS elevation terrain connection timed out after 12 seconds')),12000))]);
   if(!viewer||viewer.isDestroyed())return false;
   viewer.terrainProvider=terrain;viewer.scene.globe.depthTestAgainstTerrain=true;viewer.scene.globe.showWaterEffect=true;viewer.scene.requestRender();
   d.state='enabled';d.provider=terrain.constructor?.name||'ArcGIS WorldElevation3D';d.updatedAt=new Date().toISOString();d.error=null;$('terrainView')?.setAttribute('aria-pressed','true');setGlobeStatus('Global elevation terrain connected · ArcGIS WorldElevation3D');return true;
