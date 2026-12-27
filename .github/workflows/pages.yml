@@ -276,6 +276,11 @@ jobs:
           python3 scripts/build_uncomtrade_snapshot.py
           mkdir -p _site/data
           cp data/uncomtrade-trade-snapshot.json _site/data/uncomtrade-trade-snapshot.json
+      - name: Build UN Comtrade strategic commodity snapshot
+        run: |
+          python3 scripts/build_uncomtrade_commodities.py
+          mkdir -p _site/data
+          cp data/uncomtrade-commodity-snapshot.json _site/data/uncomtrade-commodity-snapshot.json
       - name: Sync UN Comtrade trade intelligence workspace into deployed Atlas
         run: |
           python3 - <<'PY'
@@ -310,6 +315,31 @@ jobs:
               target = target.replace('</body>', script + '\n</body>', 1)
           target_path.write_text(target)
           print("Synchronized UN Comtrade trade explorer into deployed Atlas")
+          PY
+      - name: Sync UN Comtrade strategic commodity explorer script
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start = '<script id="bspm-uncomtrade-commodities">'
+          end = '</script>'
+          ss = source.find(start)
+          se = source.find(end, ss)
+          ts = target.find(start)
+          te = target.find(end, ts)
+          if min(ss, se) < 0:
+              raise SystemExit("Strategic commodity explorer script missing from root source")
+          se += len(end)
+          block = source[ss:se]
+          if ts >= 0 and te >= 0:
+              te += len(end)
+              target = target[:ts] + block + target[te:]
+          else:
+              target = target.replace('</body>', block + '\\n</body>', 1)
+          target_path.write_text(target)
+          print("Synchronized strategic commodity explorer script into deployed Atlas")
           PY
       - name: Sync direct NWS alert links into deployed Atlas bundle
         run: |
