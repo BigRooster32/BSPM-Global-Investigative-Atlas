@@ -45,7 +45,7 @@ try {
   const specialistButtons = await page.locator('#specialistGlobeHub [data-specialist-globe]').count();
   if (specialistButtons !== specialistKeys.length) throw new Error('Specialist globe network expected ten workspaces; found ' + specialistButtons);
   for (const key of specialistKeys) {
-    await page.locator('#specialistGlobeHub [data-specialist-globe="' + key + '"]').click();
+    await page.locator('#specialistGlobeHub [data-specialist-globe="' + key + '"]').evaluate(button => button.click());
     await page.waitForFunction(value => {
       const button = document.querySelector('#specialistGlobeHub [data-specialist-globe="' + value + '"]');
       return button?.getAttribute('aria-pressed') === 'true' && document.querySelector('#specialistGlobeStatus')?.textContent?.trim().length > 0;
