@@ -115,7 +115,7 @@ try {
       pressed: document.querySelector('#terrainView')?.getAttribute('aria-pressed'),
       depthTest: viewer?.scene?.globe?.depthTestAgainstTerrain
     }));
-    if (disabledTerrain.pressed !== 'false' || !/EllipsoidTerrainProvider/.test(disabledTerrain.providerClass || '') || disabledTerrain.depthTest) {
+    if (disabledTerrain.pressed !== 'false' || !/WGS84 ellipsoid/i.test(disabledTerrain.provider || '') || disabledTerrain.depthTest) {
       throw new Error('Terrain toggle did not restore the WGS84 ellipsoid state: ' + JSON.stringify(disabledTerrain));
     }
     // Re-enable terrain so subsequent globe checks cover the elevated surface too.
