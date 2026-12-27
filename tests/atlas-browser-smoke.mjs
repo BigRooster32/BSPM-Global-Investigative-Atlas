@@ -200,6 +200,30 @@ try {
     throw new Error('Ocean overlay has missing samples but does not disclose unavailable/omitted values: ' + oceanText);
   }
 
+  // Exercise the public civil crewed-station orbital layer end-to-end.
+  // This checks real SGP4 propagation and globe entities, not merely a panel label.
+  await page.evaluate(() => document.querySelector('button[data-page="globe"]')?.click());
+  await page.waitForFunction(() => !document.querySelector('#page-globe')?.classList.contains('hidden'), null, { timeout: 15000 });
+  await page.locator('[data-atlas-layers]').click();
+  await page.waitForFunction(() => document.querySelector('#atlasLayerConsole')?.classList.contains('open'), null, { timeout: 10000 });
+  await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="space"]')?.click());
+  await page.evaluate(() => document.querySelector('button[data-page="space"]')?.click());
+  await page.waitForFunction(() => {
+    const status = document.querySelector('#spaceOrbitStatus')?.textContent || '';
+    return /public station\/crew-vehicle positions/.test(status) || /Public station tracking unavailable/.test(status);
+  }, null, { timeout: 60000 });
+  const orbitalStatus = await page.locator('#spaceOrbitStatus').innerText();
+  const orbitalRows = await page.locator('#spaceOrbitList .item').count();
+  const orbitalEntities = await page.evaluate(() => typeof viewer !== 'undefined'
+    ? viewer.entities.values.filter(entity => String(entity.id || '').startsWith('atlas-space-station-')).length
+    : 0);
+  if (!/public station\/crew-vehicle positions/.test(orbitalStatus) || orbitalRows < 1 || orbitalEntities < 1) {
+    throw new Error('Public orbital layer did not produce live propagated civil station positions and globe entities: ' + JSON.stringify({orbitalStatus,orbitalRows,orbitalEntities}));
+  }
+  if (!/TLE set retrieved/.test(orbitalStatus) || !/CelesTrak/.test(orbitalStatus)) {
+    throw new Error('Orbital layer omitted TLE retrieval timestamp or source attribution: ' + orbitalStatus);
+  }
+
   // Verify the finance workspace's official Federal Reserve and USAspending
   // datasets render in the live browser, not merely that their panels exist.
   // Exercise the real Finance navigation button, including its layer activation path.
