@@ -91,6 +91,9 @@ try {
   await page.evaluate(() => viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(120,-25,2500000)}));
   await page.evaluate(() => document.querySelector('#resetView')?.click());
   await page.waitForFunction(() => !!window.__bspmGlobeDiagnostics?.camera?.lastResetAt && viewer.camera.positionCartographic.height > 10000000, null, { timeout: 20000 });
+  // resetGlobeView records the request when the one-second camera flight
+  // starts; allow the Cesium animation to finish before measuring its endpoint.
+  await page.waitForTimeout(1400);
   const resetState = await page.evaluate(() => ({
     resetAt:window.__bspmGlobeDiagnostics.camera.lastResetAt,
     height:viewer.camera.positionCartographic.height,
