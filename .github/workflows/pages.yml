@@ -153,6 +153,32 @@ jobs:
               target = target.replace("</body>", experience + "\\n</body>", 1)
               target_path.write_text(target)
           PY
+          # Keep terrain diagnostics initialized in the ZIP app before the synced toggle runs.
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start_marker = "window.__bspmGlobeDiagnostics=window.__bspmGlobeDiagnostics||{"
+          end_marker = "function setGlobeStatus(message)"
+          ss = source.find(start_marker)
+          se = source.find(end_marker, ss)
+          if ss < 0 or se < 0:
+              raise SystemExit("Terrain diagnostics initialization missing from root index.html")
+          block = source[ss:se]
+          ts = target.find(start_marker)
+          te = target.find(end_marker, ts)
+          if ts >= 0 and te > ts:
+              target = target[:ts] + block + target[te:]
+          else:
+              toggle = "async function enableTerrain(){"
+              if toggle not in target:
+                  raise SystemExit("Cannot initialize terrain diagnostics: deployed toggle is missing")
+              target = target.replace(toggle, block + toggle, 1)
+          target_path.write_text(target)
+          print("Synchronized terrain diagnostics state before terrain controls")
+          PY
+
           # Keep the 3D terrain toggle behavior identical in the ZIP-based Pages app.
           python3 - <<'PY'
           from pathlib import Path
