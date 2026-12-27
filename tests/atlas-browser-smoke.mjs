@@ -194,6 +194,8 @@ try {
     exportJson: !!document.querySelector('#exportEvidence'),
     exportCsv: !!document.querySelector('#exportCsv')
   }));
+  const evidenceChainIndex = await page.evaluate(() => ({present:!!document.querySelector('#srcEvidenceChains'),text:document.querySelector('#srcEvidenceChains')?.innerText||''}));
+  if (!evidenceChainIndex.present) throw new Error('Traceable case-to-claim-to-source evidence-chain index is missing');
   if (!evidenceControls.title || !evidenceControls.source || !evidenceControls.save || !evidenceControls.exportJson) {
     throw new Error('Evidence ledger is missing core source-entry or export controls');
   }
@@ -250,6 +252,7 @@ try {
     finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },
     corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },
     investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
+    evidenceChainIndex,
     tradeIntelligence: { status: tradeStatus, coverage: tradeCoverage, rows: tradeRows, reporterOptions: tradeReporterOptions },
     strategicCommodities: { status: commodityStatus, coverage: commodityCoverage, rows: commodityRows, reporterOptions: commodityReporterOptions, chapterOptions: commodityChapterOptions, filteredEnergyStatus: energyCommodityStatus },
     browserErrors,
