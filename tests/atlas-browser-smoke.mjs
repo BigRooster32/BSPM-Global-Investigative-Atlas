@@ -82,7 +82,7 @@ try {
     document.querySelectorAll('#globe .cesium-widget canvas').length
   );
 
-  await page.locator('#atlasLayerButtons button[data-layer="weather"]').click();
+  await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="weather"]')?.click());
   await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="ocean"]')?.click());
   try {
     await page.waitForFunction(() => {
