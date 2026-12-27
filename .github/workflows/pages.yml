@@ -193,10 +193,16 @@ jobs:
           te = target.find(end_marker, ts)
           if min(ss, se, ts, te) < 0:
               raise SystemExit("Terrain toggle sync failed: source or deployed function boundary missing")
-          target = target[:ts] + source[ss:se] + target[te:]
+          terrain_function = source[ss:se]
+          # Export the function from its own lexical scope so the deployed control can invoke
+          # the same closure that owns the Cesium viewer and terrain diagnostics.
+          terrain_function += "\\nwindow.enableTerrain=enableTerrain;\\n"
+          target = target[:ts] + terrain_function + target[te:]
           target_path.write_text(target)
-          # The ZIP bundle can retain an older control-wiring block; bind explicitly after syncing the function.
-          target = target.replace("</body>", '<script>document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("terrainView");if(b&&typeof enableTerrain==="function")b.onclick=enableTerrain;});</script>\\n</body>', 1) if "</body>" in target else target
+          # Bind after DOM readiness; invoke the exported closure rather than relying on
+          # a top-level lexical function being visible to a separate injected script.
+          binding = '<script>document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("terrainView");if(b&&typeof window.enableTerrain==="function")b.onclick=()=>window.enableTerrain();});</script>'
+          target = target.replace("</body>", binding + "\\n</body>", 1) if "</body>" in target else target
           target_path.write_text(target)
           print("Synchronized 3D terrain toggle, diagnostics, and explicit control binding")
           PY
