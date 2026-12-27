@@ -11,7 +11,7 @@ from pathlib import Path
 BASE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
 REPORTERS = [
     ("842", "United States"), ("156", "China"), ("276", "Germany"),
-    ("392", "Japan"), ("826", "United Kingdom"), ("356", "India"),
+    ("392", "Japan"), ("826", "United Kingdom"), ("699", "India"),
 ]
 YEARS = [2024, 2025]
 rows, failures = [], []
@@ -19,9 +19,8 @@ retrieved = datetime.now(timezone.utc).isoformat()
 
 def fetch(reporter, year):
     params = urllib.parse.urlencode({
-        "reporterCode": reporter, "period": str(year),
-        "partnerCode": "all", "cmdCode": "TOTAL",
-        "flowCode": "M,X", "includeDesc": "true",
+        "reportercode": reporter, "period": str(year),
+        "cmdCode": "TOTAL", "flowCode": "M,X", "maxRecords": "500", "includeDesc": "true",
     })
     url = BASE + "?" + params
     last = None
@@ -67,7 +66,7 @@ snapshot = {
         "years": YEARS,
         "classification": "HS",
         "commodity": "TOTAL (all goods)",
-        "partners": "Partner-level preview rows, up to 500 per reporter-year query",
+        "partners": "Partner-level preview rows returned by UN Comtrade, up to 500 per reporter-year query; partnerCode omitted to request all partners",
         "flows": ["M", "X"],
         "limit": "Public preview is limited to 500 records per request; this is a selected-country sample, not a complete global trade census.",
     },
