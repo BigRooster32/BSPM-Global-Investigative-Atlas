@@ -21,10 +21,24 @@ try {
   if (!response || !response.ok()) throw new Error(`Atlas page returned HTTP ${response?.status() ?? 'no response'}`);
 
   await page.waitForSelector('#globe', { timeout: 30000 });
-  await page.waitForFunction(() =>
-    document.querySelectorAll('#globe canvas').length > 0 &&
-    document.querySelector('#atlasLayerButtons button[data-layer="weather"]')
-  , null, { timeout: 90000 });
+  try {
+    await page.waitForFunction(() =>
+      document.querySelectorAll('#globe canvas').length > 0 &&
+      document.querySelector('#atlasLayerButtons button[data-layer="weather"]')
+    , null, { timeout: 90000 });
+  } catch (error) {
+    const bootDiagnostic = await page.evaluate(() => ({
+      bootText: document.querySelector('#globeBoot')?.innerText || null,
+      cesiumPresent: !!window.Cesium,
+      cesiumReady: window.__atlasCesiumReady ?? null,
+      fallbackStarted: window.__atlasCesiumFallbackStarted ?? false,
+      globeChildren: document.querySelector('#globe')?.innerHTML.slice(0, 1600) || null,
+      atlasFaults: window.__bspmAtlasFaults || [],
+      webglEvents: window.__bspmWebGLContextEvents || [],
+      scripts: [...document.scripts].filter(s => /cesium/i.test(s.src)).map(s => ({src:s.src,ready:s.readyState||null}))
+    }));
+    throw new Error('Cesium globe failed to mount. Diagnostic: ' + JSON.stringify({bootDiagnostic,browserErrors,cause:error.message}));
+  }
 
   const canvasCount = await page.locator('#globe canvas').count();
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
