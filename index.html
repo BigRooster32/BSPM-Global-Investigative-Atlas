@@ -1516,7 +1516,7 @@ $('weatherRadarToggle').onclick=()=>setAtlasWeatherRadar(!window.atlasWeatherRad
 $('weatherSearch').onclick=weather;$('weatherPlace').addEventListener('keydown',e=>{if(e.key==='Enter')weather()});
 async function locateGlobe(){const q=$('globeSearch').value.trim();if(!q)return;const b=$('globeLocate');b.disabled=true;b.textContent='Locating…';try{const g=await json('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(q)+'&count=1&language=en&format=json');const p=g.results?.[0];if(!p)throw Error('No matching place found');atlasInspectedMappedRecord=false;atlasSourceReviewMarked=false;selected={lat:p.latitude,lon:p.longitude};$('coords').textContent='Selected: '+selected.lat.toFixed(3)+', '+selected.lon.toFixed(3);$('copyGlobeCoordinates').disabled=false;$('oLat').value=selected.lat.toFixed(3);$('oLon').value=selected.lon.toFixed(3);$('weatherPlace').value=[p.name,p.admin1,p.country].filter(Boolean).join(', ');if(viewer)viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(selected.lon,selected.lat,1300000),duration:1.4});if(activeAtlasLayers.has('weather')||activeAtlasLayers.has('ocean'))await renderActiveAtlasLayers();showGlobeSelection('Centered on '+[p.name,p.admin1,p.country].filter(Boolean).join(', '),'Place lookup completed. Active intelligence overlays remain enabled.');}catch(e){$('layerDetail').textContent='Place lookup unavailable: '+e.message}finally{b.disabled=false;b.textContent='Locate on Earth'}}
 $('globeLocate').onclick=locateGlobe;$('globeSearch').addEventListener('keydown',e=>{if(e.key==='Enter')locateGlobe()});
-let atlasInspectedMappedRecord=false,atlasSourceReviewMarked=false;
+var atlasInspectedMappedRecord=false,atlasSourceReviewMarked=false;
 function renderAtlasInvestigationGuide(){
  const hasLocation=!!selected&&Number.isFinite(selected.lat)&&Number.isFinite(selected.lon);
  const hasLayer=activeAtlasLayers.size>0;
@@ -2352,9 +2352,11 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
   persistRelationships();renderRelationshipLedger();
   status.textContent='Saved as UNREVIEWED LEAD in the local relationship ledger. Check awardee legal identity, UEI, parent/subsidiary disclosures and filing exhibits before changing its status.';
  });
- refresh();
- const originalRender=window.renderCorporateEntities;
- if(typeof originalRender==='function'&&!originalRender.__bridgeWrapped){const wrapped=function(){originalRender.apply(this,arguments);refresh()};wrapped.__bridgeWrapped=true;window.renderCorporateEntities=wrapped;}
+ window.addEventListener('DOMContentLoaded',()=>{
+  refresh();
+  const originalRender=window.renderCorporateEntities;
+  if(typeof originalRender==='function'&&!originalRender.__bridgeWrapped){const wrapped=function(){originalRender.apply(this,arguments);refresh()};wrapped.__bridgeWrapped=true;window.renderCorporateEntities=wrapped;}
+ },{once:true});
 })();
 </script>
 
