@@ -341,6 +341,43 @@ jobs:
           target_path.write_text(target)
           print("Synchronized strategic commodity explorer script into deployed Atlas")
           PY
+      - name: Sync trade-to-award-to-SEC research bridge
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text()
+          target_path = Path("_site/index.html")
+          target = target_path.read_text()
+          start = '<div class="panel" id="tradeContractBridge"'
+          end = '<p class="muted">Method: trade is annual reporter/partner/HS-chapter customs data;'
+          ss, se = source.find(start), source.find(end)
+          ts, te = target.find(start), target.find(end)
+          if min(ss, se) < 0:
+              raise SystemExit("Trade/award bridge panel missing from root index.html")
+          se = source.find('</div>', se)  # end of explanatory paragraph container
+          if min(ts, te) >= 0:
+              te = target.find('</div>', te)
+              te += len('</div>')
+              block = source[ss:se] + source[se:source.find('</div>', se)+len('</div>')]
+              target = target[:ts] + block + target[te:]
+          else:
+              raise SystemExit("Trade/award bridge insertion point missing from deployed ZIP index.html")
+          script_start = '<script id="bspm-trade-contract-bridge">'
+          script_end = '</script>'
+          ss, se = source.find(script_start), source.find(script_end, source.find(script_start))
+          ts, te = target.find(script_start), target.find(script_end, target.find(script_start))
+          if min(ss, se) < 0:
+              raise SystemExit("Trade/award bridge script missing from root index.html")
+          se += len(script_end)
+          block = source[ss:se]
+          if ts >= 0 and te >= 0:
+              te += len(script_end)
+              target = target[:ts] + block + target[te:]
+          else:
+              target = target.replace('</body>', block + '\n</body>', 1)
+          target_path.write_text(target)
+          print("Synchronized trade-to-award-to-SEC research bridge into deployed Atlas")
+          PY
       - name: Sync direct NWS alert links into deployed Atlas bundle
         run: |
           python - <<'PY'
