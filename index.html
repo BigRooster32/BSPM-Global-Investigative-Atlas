@@ -1166,6 +1166,9 @@ async function renderPublicSpaceStations(version=atlasRenderVersion){
    }catch(error){console.warn('Public station propagation failed for '+record.name,error)}
   });
   if(status)status.textContent=rendered.length+' public station/crew-vehicle positions · calculated '+now.toISOString()+' · TLE set retrieved '+new Date(publicStationTleAt).toISOString()+' · source CelesTrak';
+  const newestTleEpoch=publicStationRecords.reduce((latest,record)=>!latest||record.epoch>latest?record.epoch:latest,null);
+  reliabilityResults.celestrak={ok:rendered.length>0,cors:true,http:200,ms:0,checked:new Date().toLocaleString(),at:Date.now(),dataTime:newestTleEpoch?newestTleEpoch.toISOString():'',sourceUrl:'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle',message:rendered.length+' public station/crew-vehicle positions propagated from '+publicStationRecords.length+' public TLE records; latest element epoch '+(newestTleEpoch?newestTleEpoch.toISOString():'unavailable')+'.'};
+  renderLayerReliability();
   if(list)list.innerHTML=rendered.map(x=>item(x.name,'NORAD '+x.norad+' · '+x.lat.toFixed(2)+'°, '+x.lon.toFixed(2)+'° · altitude '+x.altKm.toFixed(1)+' km · TLE epoch '+x.epoch.toISOString().slice(0,10)+' ('+x.epochAgeDays.toFixed(1)+' days old)','https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle','CelesTrak orbital elements')).join('')||'No valid positions were propagated from the current element set.';
   if(!publicStationTimer)publicStationTimer=setInterval(()=>{if(activeAtlasLayers.has('space')&&viewer)renderPublicSpaceStations(atlasRenderVersion)},30000);
  }catch(error){
