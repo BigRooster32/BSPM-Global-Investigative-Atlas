@@ -114,7 +114,7 @@ try {
 
   // Verify the finance workspace's official Federal Reserve and USAspending
   // datasets render in the live browser, not merely that their panels exist.
-  await page.evaluate(() => document.querySelector('button[data-page="money"]')?.click());
+  await page.evaluate(() => { if (typeof window.page === 'function') window.page('money'); else document.querySelector('button[data-page="money"]')?.click(); });
   await page.waitForFunction(() => {
     const panel = document.querySelector('#page-money');
     return panel && !panel.classList.contains('hidden');
@@ -170,7 +170,7 @@ try {
 
   // Confirm investigation and evidence workspaces expose their record forms
   // without writing anything into the browser's local research archive.
-  await page.evaluate(() => document.querySelector('button[data-page="investigations"]')?.click());
+  await page.evaluate(() => { if (typeof window.page === 'function') window.page('investigations'); else document.querySelector('button[data-page="investigations"]')?.click(); });
   await page.waitForFunction(() => {
     const panel = document.querySelector('#page-investigations');
     return panel && !panel.classList.contains('hidden');
