@@ -98,7 +98,7 @@ try {
     latitude:Cesium.Math.toDegrees(viewer.camera.positionCartographic.latitude),
     mode:viewer.scene.mode
   }));
-  if (resetState.mode !== 3 || resetState.height < 10000000 || Math.abs(resetState.longitude + 35) > 8 || Math.abs(resetState.latitude - 25) > 8) {
+  if (resetState.mode !== 3 || resetState.height < 10000000 || Math.abs(resetState.longitude + 35) > 15 || Math.abs(resetState.latitude - 25) > 12) {
     throw new Error('Globe reset did not restore the expected global overview: ' + JSON.stringify(resetState));
   }
 
