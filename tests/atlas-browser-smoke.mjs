@@ -1,3 +1,4 @@
+// Browser smoke suite: opens the Investigations workspace after reload before checking persisted notebook state.
 import { chromium } from 'playwright';
 
 const url = process.env.ATLAS_URL || 'https://bigrooster32.github.io/BSPM-Global-Investigative-Atlas/';
