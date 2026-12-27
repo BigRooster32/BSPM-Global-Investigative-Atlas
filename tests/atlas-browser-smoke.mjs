@@ -211,16 +211,18 @@ try {
     if (!activeAtlasLayers.has('space')) await activateAtlasLayer('space');
     else await renderPublicSpaceStations(atlasRenderVersion);
   });
-  await page.evaluate(() => document.querySelector('button[data-page="space"]')?.click());
+  // Capture globe entities before navigating away from the Cesium view; the
+  // destination workspace may hide or reinitialize the globe.
   await page.waitForFunction(() => {
     const status = document.querySelector('#spaceOrbitStatus')?.textContent || '';
     return /public station\/crew-vehicle positions/.test(status) || /Public station tracking unavailable/.test(status);
   }, null, { timeout: 60000 });
   const orbitalStatus = await page.locator('#spaceOrbitStatus').innerText();
-  const orbitalRows = await page.locator('#spaceOrbitList .item').count();
   const orbitalEntities = await page.evaluate(() => typeof viewer !== 'undefined'
     ? viewer.entities.values.filter(entity => String(entity.id || '').startsWith('atlas-space-station-')).length
     : 0);
+  await page.evaluate(() => document.querySelector('button[data-page="space"]')?.click());
+  const orbitalRows = await page.locator('#spaceOrbitList .item').count();
   if (!/public station\/crew-vehicle positions/.test(orbitalStatus) || orbitalRows < 1 || orbitalEntities < 1) {
     throw new Error('Public orbital layer did not produce live propagated civil station positions and globe entities: ' + JSON.stringify({orbitalStatus,orbitalRows,orbitalEntities}));
   }
