@@ -217,6 +217,25 @@ try {
     throw new Error('Trade explorer did not render partner-level records and country filters');
   }
 
+  // Verify the strategic commodity chapter snapshot and interactive filters.
+  try {
+    await page.waitForFunction(() => /matching commodity-partner records.*total records loaded/i.test(document.querySelector('#commodityStatus')?.textContent || ''), null, { timeout: 90000 });
+  } catch (error) {
+    throw new Error('UN Comtrade strategic commodity snapshot did not load: ' + (document.querySelector('#commodityStatus')?.innerText || error.message));
+  }
+  const commodityStatus = await page.locator('#commodityStatus').innerText();
+  const commodityCoverage = await page.locator('#commodityCoverage').innerText();
+  const commodityRows = await page.locator('#commodityResults tbody tr').count();
+  const commodityReporterOptions = await page.locator('#commodityReporter option').count();
+  const commodityChapterOptions = await page.locator('#commodityChapter option').count();
+  if (commodityRows < 1 || commodityReporterOptions < 2 || commodityChapterOptions < 2 || !/HS chapters/.test(commodityCoverage)) {
+    throw new Error('Strategic commodity explorer did not render commodity partner records and filters');
+  }
+  await page.locator('#commodityChapter').selectOption('27');
+  await page.waitForFunction(() => /matching commodity-partner records/i.test(document.querySelector('#commodityStatus')?.textContent || ''), null, { timeout: 10000 });
+  const energyCommodityStatus = await page.locator('#commodityStatus').innerText();
+  if (!/matching commodity-partner records/.test(energyCommodityStatus)) throw new Error('Strategic commodity chapter filter did not update results');
+
   if (browserErrors.length) {
     throw new Error('Uncaught browser JavaScript errors: ' + browserErrors.join(' | '));
   }
@@ -232,6 +251,7 @@ try {
     corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },
     investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
     tradeIntelligence: { status: tradeStatus, coverage: tradeCoverage, rows: tradeRows, reporterOptions: tradeReporterOptions },
+    strategicCommodities: { status: commodityStatus, coverage: commodityCoverage, rows: commodityRows, reporterOptions: commodityReporterOptions, chapterOptions: commodityChapterOptions, filteredEnergyStatus: energyCommodityStatus },
     browserErrors,
     providerServerErrors: failedResponses
   }, null, 2));
