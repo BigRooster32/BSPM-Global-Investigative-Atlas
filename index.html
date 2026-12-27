@@ -969,6 +969,7 @@ function openSpecialistGlobe(key){
  $('specialistGlobeHub')?.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 document.querySelectorAll('[data-specialist-globe]').forEach(b=>b.addEventListener('click',()=>openSpecialistGlobe(b.dataset.specialistGlobe)));
+openSpecialistGlobe(activeSpecialistGlobe);
 window.addEventListener('pagehide',()=>{specialistGlobeRememberCamera();specialistGlobePersist()});
 
 async function activateAtlasLayer(layer){
