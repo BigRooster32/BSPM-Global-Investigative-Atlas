@@ -374,6 +374,7 @@ function initGlobe(){
  if(!window.Cesium){$('globeBoot').textContent='Loading backup Earth engine…';$('lastUpdated').textContent='Waiting for 3D engine';let attempts=0;const waitForCesium=()=>{if(window.Cesium){initGlobe();return}if(++attempts<24){setTimeout(waitForCesium,500);return}$('globeBoot').textContent='3D engine unavailable. Both CDN attempts failed or were blocked.';$('globeBoot').style.background='#5a171c';$('lastUpdated').textContent='Cesium unavailable'};waitForCesium();return}
  try{
   viewer=new Cesium.Viewer('globe',{animation:false,timeline:false,baseLayerPicker:false,baseLayer:false,geocoder:false,homeButton:true,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:true,selectionIndicator:true,terrainProvider:new Cesium.EllipsoidTerrainProvider(),sceneMode:Cesium.SceneMode.SCENE3D,requestRenderMode:false,shouldAnimate:false,contextOptions:{webgl:{alpha:false,antialias:true,preserveDrawingBuffer:false}}});
+  viewer.camera.changed.addEventListener(specialistGlobeRememberCamera);
   const globeCanvas=viewer.scene.canvas;
   if(!globeCanvas.__bspmContextWatch){
    globeCanvas.__bspmContextWatch=true;
@@ -911,10 +912,65 @@ investigations:'Your saved location-aware research records in this browser. Thes
 evidence:'Reviewed records with explicit coordinates. Review status is a workflow step; verify the original source and context before relying on a record.'
 };
 const specialistGlobeProfiles={command:{name:'Earth Command',layers:[],description:'The master discovery globe. Combine layers and move between all Atlas systems.'},weather:{name:'Weather Globe',layers:['weather'],description:'Weather conditions, model fields, precipitation and NOAA radar when available. Forecasts and radar observations remain clearly distinguished.'},ocean:{name:'Ocean Globe',layers:['ocean'],description:'Marine model conditions and ocean observations, with regional coverage and variable availability disclosed.'},hazards:{name:'Hazards Globe',layers:['hazards'],description:'Reported earthquakes and global disaster events, with event times and original source records.'},satellite:{name:'Satellite Globe',layers:['satellite'],description:'Satellite imagery and observation-date controls. Imagery is processed data, not live video.'},earth:{name:'Earth Systems Globe',layers:['earthhealth','satellite','ocean','hazards'],description:'A dedicated Earth-systems view combining environmental indicators, imagery, marine conditions and hazards.'},space:{name:'Space Globe',layers:['space'],description:'Public orbital and space-weather information with stated element epochs and observational limits.'},finance:{name:'Finance Globe',layers:['govmoney','fed','private','economy'],description:'Government awards, Federal Reserve sector accounts, corporate disclosures and economic indicators. Associations are research leads, not proof.'},defense:{name:'Defense Globe',layers:['military'],description:'Public, historical national defense-spending indicators. No sensitive operational movement tracking.'},investigations:{name:'Investigations Globe',layers:['investigations','evidence','history'],description:'Your saved, location-aware cases, reviewed evidence and source-linked historical records.'}};
+const specialistGlobeStorageKey='bspm_atlas_specialist_globes_v1';
 const specialistGlobeSessions=new Map();
 let activeSpecialistGlobe='command';
-function openSpecialistGlobe(key){const profile=specialistGlobeProfiles[key];if(!profile)return;if(viewer&&activeSpecialistGlobe){const c=viewer.camera.positionCartographic;specialistGlobeSessions.set(activeSpecialistGlobe,{layers:[...activeAtlasLayers],camera:c?{longitude:Cesium.Math.toDegrees(c.longitude),latitude:Cesium.Math.toDegrees(c.latitude),height:c.height}:null})}activeSpecialistGlobe=key;const saved=specialistGlobeSessions.get(key);activeAtlasLayers=new Set(saved?.layers||profile.layers);renderActiveAtlasLayers();if(viewer){if(saved?.camera)viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(saved.camera.longitude,saved.camera.latitude,saved.camera.height),duration:.7});else if(key!=='command')viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(-40,20,18000000),duration:.8})}document.querySelectorAll('[data-specialist-globe]').forEach(b=>{const active=b.dataset.specialistGlobe===key;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});$('specialistGlobeStatus').textContent=profile.name;$('specialistGlobeDescription').textContent=profile.description;showGlobeSelection(profile.name,profile.description);$('specialistGlobeHub')?.scrollIntoView({behavior:'smooth',block:'nearest'})}
+function specialistGlobePersist(){
+ try{
+  const payload={version:1,active:activeSpecialistGlobe,sessions:Object.fromEntries(specialistGlobeSessions)};
+  localStorage.setItem(specialistGlobeStorageKey,JSON.stringify(payload));
+  const status=$('specialistGlobeStatus');if(status)status.title='Workspace settings saved locally in this browser.';
+  return true;
+ }catch(error){const status=$('specialistGlobeStatus');if(status)status.title='Local workspace save unavailable: '+String(error?.message||error);return false}
+}
+function specialistGlobeRestore(){
+ try{
+  const raw=localStorage.getItem(specialistGlobeStorageKey);if(!raw)return;
+  const data=JSON.parse(raw);if(data?.version!==1||!data.sessions||typeof data.sessions!=='object')return;
+  const validLayers=new Set(Object.keys(atlasLayerInfo||{}));
+  for(const [key,value] of Object.entries(data.sessions)){
+   if(!specialistGlobeProfiles[key]||!value||typeof value!=='object')continue;
+   const layers=Array.isArray(value.layers)?value.layers.filter(x=>validLayers.has(x)):specialistGlobeProfiles[key].layers;
+   const c=value.camera;
+   const camera=c&&Number.isFinite(c.longitude)&&Number.isFinite(c.latitude)&&Number.isFinite(c.height)&&Math.abs(c.longitude)<=180&&Math.abs(c.latitude)<=90&&c.height>0?{longitude:c.longitude,latitude:c.latitude,height:c.height}:null;
+   specialistGlobeSessions.set(key,{layers,camera});
+  }
+  if(specialistGlobeProfiles[data.active])activeSpecialistGlobe=data.active;
+  const active=specialistGlobeSessions.get(activeSpecialistGlobe);
+  if(active)activeAtlasLayers=new Set(active.layers);
+ }catch(error){console.warn('Specialist globe settings could not be restored',error)}
+}
+specialistGlobeRestore();
+let specialistGlobeSaveTimer=null;
+function specialistGlobeRememberCamera(){
+ if(!viewer||!specialistGlobeProfiles[activeSpecialistGlobe])return;
+ const c=viewer.camera.positionCartographic;
+ if(!c)return;
+ specialistGlobeSessions.set(activeSpecialistGlobe,{layers:[...activeAtlasLayers],camera:{longitude:Cesium.Math.toDegrees(c.longitude),latitude:Cesium.Math.toDegrees(c.latitude),height:c.height}});
+ if(specialistGlobeSaveTimer)clearTimeout(specialistGlobeSaveTimer);
+ specialistGlobeSaveTimer=setTimeout(specialistGlobePersist,700);
+}
+function openSpecialistGlobe(key){
+ const profile=specialistGlobeProfiles[key];if(!profile)return;
+ if(viewer&&activeSpecialistGlobe)specialistGlobeRememberCamera();
+ activeSpecialistGlobe=key;
+ const saved=specialistGlobeSessions.get(key);
+ activeAtlasLayers=new Set(saved?.layers||profile.layers);
+ if(viewer){
+  renderActiveAtlasLayers();
+  if(saved?.camera)viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(saved.camera.longitude,saved.camera.latitude,saved.camera.height),duration:.7});
+  else if(key!=='command')viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(-40,20,18000000),duration:.8});
+ }
+ document.querySelectorAll('[data-specialist-globe]').forEach(b=>{const active=b.dataset.specialistGlobe===key;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
+ $('specialistGlobeStatus').textContent=profile.name;
+ $('specialistGlobeDescription').textContent=profile.description;
+ showGlobeSelection(profile.name,profile.description);
+ specialistGlobePersist();
+ $('specialistGlobeHub')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
 document.querySelectorAll('[data-specialist-globe]').forEach(b=>b.addEventListener('click',()=>openSpecialistGlobe(b.dataset.specialistGlobe)));
+window.addEventListener('pagehide',()=>{specialistGlobeRememberCamera();specialistGlobePersist()});
+
 async function activateAtlasLayer(layer){
  const wasActive=activeAtlasLayers.has(layer);
  if(wasActive)activeAtlasLayers.delete(layer);else activeAtlasLayers.add(layer);
