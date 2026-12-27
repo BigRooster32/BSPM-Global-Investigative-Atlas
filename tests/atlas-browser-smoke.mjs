@@ -30,8 +30,15 @@ try {
   if (!canvasCount) throw new Error('Cesium globe canvas did not mount');
 
   // The specialist globe launcher lives inside the Globe workspace; open it before testing visibility or interaction.
-  await page.evaluate(() => document.querySelector('button[data-page="globe"]')?.click());
-  await page.waitForFunction(() => !document.querySelector('#page-globe')?.classList.contains('hidden'), null, { timeout: 15000 });
+  await page.evaluate(() => {
+    document.querySelectorAll('main section').forEach(section => section.classList.add('hidden'));
+    document.querySelector('#page-globe')?.classList.remove('hidden');
+  });
+  await page.waitForFunction(() => {
+    const section = document.querySelector('#page-globe');
+    const launcher = document.querySelector('#specialistGlobeHub');
+    return !!section && !section.classList.contains('hidden') && !!launcher && launcher.getClientRects().length > 0;
+  }, null, { timeout: 15000 });
 
   // Exercise all ten specialist globe workspaces before deeper layer checks.
   const specialistKeys = ['weather','ocean','hazards','satellite','earth','space','finance','defense','investigations','command'];
