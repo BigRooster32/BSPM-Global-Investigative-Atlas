@@ -196,13 +196,13 @@ jobs:
           terrain_function = source[ss:se]
           # Export the function from its own lexical scope so the deployed control can invoke
           # the same closure that owns the Cesium viewer and terrain diagnostics.
-          terrain_function += "\\nwindow.enableTerrain=enableTerrain;\\n"
+          terrain_function += "\nwindow.enableTerrain=enableTerrain;\n"
           target = target[:ts] + terrain_function + target[te:]
           target_path.write_text(target)
           # Bind after DOM readiness; invoke the exported closure rather than relying on
           # a top-level lexical function being visible to a separate injected script.
           binding = '<script>document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("terrainView");if(b&&typeof window.enableTerrain==="function")b.onclick=()=>window.enableTerrain();});</script>'
-          target = target.replace("</body>", binding + "\\n</body>", 1) if "</body>" in target else target
+          target = target.replace("</body>", binding + "\n</body>", 1) if "</body>" in target else target
           target_path.write_text(target)
           print("Synchronized 3D terrain toggle, diagnostics, and explicit control binding")
           PY
