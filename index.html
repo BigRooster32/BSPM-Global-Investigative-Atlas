@@ -190,6 +190,23 @@ button,input,select,textarea{background-color:rgba(7,17,30,.62)}
 <div id="commodityCoverage" class="muted" style="margin-bottom:8px"></div>
 <div style="overflow-x:auto"><table id="commodityResults" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th align="left">Year</th><th align="left">Reporter</th><th align="left">Commodity</th><th align="left">Partner</th><th align="left">Flow</th><th align="right">Trade value (USD)</th></tr></thead><tbody><tr><td colspan="6">Waiting for strategic commodity data.</td></tr></tbody></table></div>
 <p class="muted">Source: United Nations Statistics Division, UN Comtrade. HS two-digit chapter aggregates. 2024 is used as the common comparison year; reporter data can be revised or estimated. Public preview is limited to 500 records per reporter/chapter query. A missing partner is not evidence of zero trade.</p>
+</div><div class="panel" id="tradeContractBridge" style="margin-top:16px;border:1px solid rgba(104,201,155,.42)">
+<h2>TRADE → PUBLIC MONEY → CORPORATE DISCLOSURE RESEARCH BRIDGE</h2>
+<p class="muted">A cross-source research workspace. Select a commodity-trade partner, then independently search the bounded federal award snapshot and SEC issuer-candidate crosswalk. The sources are displayed side by side for researcher review; a shared country, company name or date does not establish a contract-to-trade relationship, ownership, payment, or end use.</p>
+<div class="grid">
+<div class="field"><label for="bridgeTradePartner">UN Comtrade partner</label><select id="bridgeTradePartner"><option value="">Choose a partner country</option></select></div>
+<div class="field"><label for="bridgeTradeReporter">Reporting economy</label><select id="bridgeTradeReporter"><option value="">All reporting economies</option></select></div>
+<div class="field"><label for="bridgeTradeChapter">HS chapter</label><select id="bridgeTradeChapter"><option value="">All selected chapters</option></select></div>
+<div class="field"><label for="bridgeAwardQuery">Award recipient / description search</label><input id="bridgeAwardQuery" placeholder="Enter a company, recipient or term"></div>
+</div>
+<div class="row"><button type="button" id="bridgeSearch">Compare source records</button><a href="https://www.usaspending.gov/" target="_blank" rel="noopener">USAspending source ↗</a><a href="https://www.sec.gov/edgar/search/" target="_blank" rel="noopener">SEC EDGAR source ↗</a></div>
+<div id="bridgeStatus" class="muted" aria-live="polite" style="margin:10px 0">Loading public trade, award and SEC candidate snapshots…</div>
+<div class="grid">
+<div class="panel"><h3>UN COMTRADE · TRADE CONTEXT</h3><div id="bridgeTradeSummary" class="muted">Waiting for trade snapshot.</div><div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th align="left">Year</th><th align="left">Reporter</th><th align="left">Commodity</th><th align="left">Flow</th><th align="right">USD</th></tr></thead><tbody id="bridgeTradeRows"><tr><td colspan="5">Waiting for records.</td></tr></tbody></table></div></div>
+<div class="panel"><h3>USASPENDING · FEDERAL AWARD CONTEXT</h3><div id="bridgeAwardSummary" class="muted">Waiting for award snapshot.</div><div id="bridgeAwardRows" class="feedlist">Enter a recipient or description term to search award records.</div></div>
+</div>
+<div class="panel" style="margin-top:12px"><h3>SEC EDGAR · NAME-MATCH CANDIDATES</h3><div id="bridgeSecSummary" class="muted">Waiting for SEC crosswalk.</div><div id="bridgeSecRows" class="feedlist">SEC candidate matches will appear when the award search returns relevant records.</div></div>
+<p class="muted">Method: trade is annual reporter/partner/HS-chapter customs data; USAspending is a bounded federal-award sample; SEC matches use exact normalized legal names or exact names after common legal-suffix removal. Candidate links require primary-document verification. No fuzzy matching or automatic relationship inference is performed.</p>
 </div></div></section>
 <section id="page-earthhealth" class="hidden"><div class="grid"><div class="panel"><h2>Global environment indicators</h2><p class="muted">Latest available country observations from the World Bank. These are periodically updated statistical series, not live sensors.</p><div class="row"><button id="earthRefresh">Refresh indicators</button></div><h3 style="margin-top:16px">Local air quality · Open-Meteo</h3><p class="muted">Search a city or place for modelled/current air-quality estimates. Values are not regulatory monitoring-station readings.</p><div class="field"><input id="airPlace" placeholder="City or place, e.g. Wilmington, Delaware"><button id="airSearch">Check air</button></div><div id="airResults" class="feedlist">Enter a place to load air-quality estimates.</div><h3>CO₂ emissions per person</h3><div id="earthCo2" class="feedlist">Loading…</div><h3 style="margin-top:12px">Forest area (% of land)</h3><div id="earthForest" class="feedlist">Loading…</div></div><div class="panel"><h2>Planetary health indicators</h2><p class="muted">Long-term environmental observations, gridded estimates and scientific assessments. Each source has its own coverage and update interval.</p><div class="source"><span>Copernicus Climate Change Service</span><a href="https://climate.copernicus.eu/" target="_blank" rel="noopener">Climate data ↗</a></div><div class="source"><span>NOAA climate & ocean observations</span><a href="https://www.ncei.noaa.gov/" target="_blank" rel="noopener">Data ↗</a></div><div class="source"><span>European Environment Agency</span><a href="https://www.eea.europa.eu/" target="_blank" rel="noopener">Indicators ↗</a></div><div class="source"><span>Global Forest Watch</span><a href="https://www.globalforestwatch.org/" target="_blank" rel="noopener">Forest change ↗</a></div></div><div class="panel"><h2>Air, land, water & biodiversity</h2><div class="source"><span>OpenAQ · air-quality measurements</span><a href="https://openaq.org/" target="_blank" rel="noopener">Explore ↗</a></div><div class="source"><span>GBIF · biodiversity observations</span><a href="https://www.gbif.org/" target="_blank" rel="noopener">Species records ↗</a></div><div class="source"><span>UNEP · environmental data</span><a href="https://www.unep.org/" target="_blank" rel="noopener">Explore ↗</a></div><div class="source"><span>World Bank climate data</span><a href="https://climateknowledgeportal.worldbank.org/" target="_blank" rel="noopener">Country profiles ↗</a></div></div></div></section>
 <section id="page-reliability" class="hidden">
@@ -2309,6 +2326,50 @@ Promise.all([
  }
  ['commodityReporter','commodityChapter','commodityFlow'].forEach(id=>$(id).addEventListener('change',draw));
  $('commodityPartner').addEventListener('input',draw);
+ load();
+})();
+</script>
+<script id="bspm-trade-contract-bridge">
+(()=> {
+ const $=id=>document.getElementById(id);
+ const ids=['bridgeTradePartner','bridgeTradeReporter','bridgeTradeChapter','bridgeAwardQuery','bridgeSearch'];
+ if(ids.some(id=>!$(id)))return;
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const money=v=>{const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n):'Not reported'};
+ let trade=null,usa=null,sec=null;
+ async function get(path){const r=await fetch(path+'?'+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(path+' HTTP '+r.status);return r.json()}
+ function draw(){
+  const partner=$('bridgeTradePartner').value,reporter=$('bridgeTradeReporter').value,chapter=$('bridgeTradeChapter').value,q=$('bridgeAwardQuery').value.trim().toLowerCase();
+  const t=(trade?.data||[]).filter(x=>(!partner||String(x.partnerCode)===partner)&&(!reporter||String(x.reporterCode)===reporter)&&(!chapter||String(x.cmdCode)===chapter));
+  t.sort((a,b)=>(Number(b.primaryValue)||0)-(Number(a.primaryValue)||0));
+  $('bridgeTradeSummary').textContent=t.length.toLocaleString()+' trade rows in selected partner context · '+(trade?.retrievedAt||'retrieval time unavailable')+'.';
+  $('bridgeTradeRows').innerHTML=t.length?t.slice(0,60).map(x=>'<tr><td>'+esc(x.period)+'</td><td>'+esc(x.reporterDesc||x._reporterLabel)+'</td><td>'+esc(x._commodityLabel||x.cmdDesc||x.cmdCode)+'</td><td>'+esc(x.flowDesc||x.flowCode)+'</td><td align="right">'+money(x.primaryValue)+'</td></tr>').join(''):'<tr><td colspan="5">No trade rows match this partner and filter selection.</td></tr>';
+  const awards=(usa?.categories||[]).flatMap(c=>(c.records||[]).map(a=>({...a,_category:c.label})));
+  const matches=q?awards.filter(a=>[a['Recipient Name'],a['Description'],a['Awarding Agency'],a['Award ID']].some(v=>String(v||'').toLowerCase().includes(q))):[];
+  $('bridgeAwardSummary').textContent=matches.length.toLocaleString()+' award records match the text search · '+(usa?.retrieved||'retrieval time unavailable')+'. '+(q?'Showing up to 60.':'Enter a term to search the bounded snapshot.');
+  $('bridgeAwardRows').innerHTML=matches.length?matches.slice(0,60).map(a=>'<div class="item"><b>'+esc(a['Recipient Name']||'Recipient unavailable')+'</b><small>'+esc(a['Awarding Agency']||'Agency unavailable')+' · '+esc(a['Base Obligation Date']||'Date unavailable')+' · '+esc(a._category)+'</small><p>'+esc(a.Description||'No description supplied')+'</p><small>'+esc(a['Award ID']||'Award ID unavailable')+' · '+money(a['Award Amount']??a['Loan Value'])+'</small>'+(a.generated_internal_id?'<div><a target="_blank" rel="noopener" href="https://www.usaspending.gov/award/'+encodeURIComponent(a.generated_internal_id)+'">Open official award record ↗</a></div>':'')+'</div>').join(''):'<div class="item">No matching award rows. A blank result means no match in this bounded sample, not no federal spending.</div>';
+  const ids=new Set(matches.map(a=>String(a['Award ID']||'')));
+  const candidates=(sec?.candidates||[]).filter(x=>ids.has(String(x.awardId||'')));
+  $('bridgeSecSummary').textContent=candidates.length+' SEC issuer-name candidate link(s) share an award ID with the current award search · '+(sec?.retrieved||'retrieval time unavailable')+'.';
+  $('bridgeSecRows').innerHTML=candidates.length?candidates.slice(0,60).map(x=>'<div class="item"><b>'+esc(x.issuer||'Issuer unavailable')+'</b><small>CIK '+esc(x.cik||'not supplied')+' · '+esc(x.matchType||'name-match method unavailable')+'</small><p>'+esc(x.recipient||'Award recipient unavailable')+' · '+esc(x.awardId||'Award ID unavailable')+'</p><a target="_blank" rel="noopener" href="https://www.sec.gov/edgar/search/">Verify issuer in SEC EDGAR ↗</a></div>').join(''):'<div class="item">No SEC candidate crosswalk entries share the currently matched award IDs. This is not evidence that a recipient is private, unrelated, or absent from SEC filings.</div>';
+  $('bridgeStatus').textContent='Trade partner filtering and award text search are independent source queries. '+(trade?.coverage?.limit||'Trade coverage limitation unavailable')+' Award sample: maximum 500 records per category; SEC candidates are exact-name leads only.';
+ }
+ async function load(){
+  $('bridgeStatus').textContent='Loading scheduled public-source snapshots…';
+  try{
+   [trade,usa,sec]=await Promise.all([get('data/uncomtrade-commodity-snapshot.json'),get('data/usaspending-2026.json'),get('data/award-sec-candidates-2026.json')]);
+   const partners=[...new Map((trade.data||[]).map(x=>[String(x.partnerCode),x.partnerDesc||'Partner '+x.partnerCode])).entries()].filter(x=>x[0]&&x[0]!=='0').sort((a,b)=>a[1].localeCompare(b[1]));
+   const reporters=trade.coverage?.reporters||[],chapters=trade.coverage?.commodities||[];
+   $('bridgeTradePartner').innerHTML='<option value="">All returned partners</option>'+partners.map(x=>'<option value="'+esc(x[0])+'">'+esc(x[1])+'</option>').join('');
+   $('bridgeTradeReporter').innerHTML='<option value="">All reporting economies</option>'+reporters.map(x=>'<option value="'+esc(x.code)+'">'+esc(x.name)+'</option>').join('');
+   $('bridgeTradeChapter').innerHTML='<option value="">All selected chapters</option>'+chapters.map(x=>'<option value="'+esc(x.code)+'">'+esc(x.name)+' (HS '+esc(x.code)+')</option>').join('');
+   $('bridgeStatus').textContent='Loaded '+(trade.recordCount||0).toLocaleString()+' trade rows, '+(usa.categories||[]).reduce((n,c)=>n+(c.records||[]).length,0).toLocaleString()+' bounded award records and '+(sec.candidateCount||0).toLocaleString()+' SEC name-match candidates.';
+   draw();
+  }catch(e){$('bridgeStatus').textContent='Cross-source snapshots could not all be loaded: '+e.message+'. Existing individual trade, finance and SEC workspaces remain available.'}
+ }
+ $('bridgeSearch').addEventListener('click',draw);
+ ['bridgeTradePartner','bridgeTradeReporter','bridgeTradeChapter'].forEach(id=>$(id).addEventListener('change',draw));
+ $('bridgeAwardQuery').addEventListener('input',draw);
  load();
 })();
 </script>
