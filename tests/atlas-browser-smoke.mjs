@@ -149,7 +149,13 @@ try {
 
   // Verify the finance workspace's official Federal Reserve and USAspending
   // datasets render in the live browser, not merely that their panels exist.
-  await page.evaluate(() => { if (typeof window.page === 'function') window.page('money'); else document.querySelector('button[data-page="money"]')?.click(); });
+  // Exercise the real Finance navigation button, including its layer activation path.
+  await page.locator('#nav button[data-page="money"]').click();
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#page-money');
+    return panel && !panel.classList.contains('hidden') && document.querySelector('#nav button[data-page="money"]')?.getAttribute('aria-current') === 'page';
+  }, null, { timeout: 15000 });
+  await page.evaluate(() => { if (typeof window.page === 'function') window.page('money'); });
   await page.waitForFunction(() => {
     const panel = document.querySelector('#page-money');
     return panel && !panel.classList.contains('hidden');
@@ -205,7 +211,13 @@ try {
 
   // Confirm investigation and evidence workspaces expose their record forms
   // without writing anything into the browser's local research archive.
-  await page.evaluate(() => { if (typeof window.page === 'function') window.page('investigations'); else document.querySelector('button[data-page="investigations"]')?.click(); });
+  // Exercise the actual Investigations navigation button before checking its form.
+  await page.locator('#nav button[data-page="investigations"]').click();
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#page-investigations');
+    return panel && !panel.classList.contains('hidden') && document.querySelector('#nav button[data-page="investigations"]')?.getAttribute('aria-current') === 'page';
+  }, null, { timeout: 15000 });
+  await page.evaluate(() => { if (typeof window.page === 'function') window.page('investigations'); });
   await page.waitForFunction(() => {
     const panel = document.querySelector('#page-investigations');
     return panel && !panel.classList.contains('hidden');
