@@ -301,7 +301,17 @@ function setGlobeStatus(message){const el=$('lastUpdated');if(el)el.textContent=
 async function enableTerrain(){
  if(!viewer||viewer.isDestroyed())return false;
  const d=window.__bspmGlobeDiagnostics.terrain;
- if(viewer.terrainProvider&&! (viewer.terrainProvider instanceof Cesium.EllipsoidTerrainProvider)){d.state='enabled';d.provider=viewer.terrainProvider.constructor?.name||'terrain-provider';$('terrainView')?.setAttribute('aria-pressed','true');return true;}
+ // Treat the terrain control as a true on/off switch, matching its aria-pressed state.
+ if(viewer.terrainProvider&&!(viewer.terrainProvider instanceof Cesium.EllipsoidTerrainProvider)){
+  viewer.terrainProvider=new Cesium.EllipsoidTerrainProvider();
+  viewer.scene.globe.depthTestAgainstTerrain=false;
+  viewer.scene.globe.showWaterEffect=false;
+  viewer.scene.requestRender();
+  d.state='disabled';d.provider='WGS84 ellipsoid';d.updatedAt=new Date().toISOString();d.error=null;
+  $('terrainView')?.setAttribute('aria-pressed','false');
+  setGlobeStatus('3D elevation terrain disabled · WGS84 ellipsoid active');
+  return false;
+ }
  if(atlasTerrainPromise)return atlasTerrainPromise;
  d.state='loading';d.updatedAt=new Date().toISOString();d.error=null;$('terrainView')?.setAttribute('aria-pressed','false');setGlobeStatus('Connecting global elevation terrain…');
  atlasTerrainPromise=(async()=>{try{
