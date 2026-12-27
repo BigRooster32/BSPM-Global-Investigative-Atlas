@@ -224,6 +224,8 @@ jobs:
           sync(r'<div class="layer-buttons" id="atlasLayerButtons">.*?</div>', "layer buttons")
           sync(r'<div class="row" id="atlasPresets".*?</section>', "presets and annual-quarterly controls")
           sync(r'const atlasLayerInfo=\{.*?\};', "layer registry")
+          sync(r'<div class="panel" id="specialistGlobeHub".*?</div></div>', "specialist globe launcher network")
+          sync(r'const specialistGlobeProfiles=\{.*?(?=async function activateAtlasLayer)', "independent specialist globe sessions")
           sync(r'async function renderEnvironmentalGrid\(layer,expectedVersion\)\{.*?(?=async function renderActiveAtlasLayers)', "regional weather and ocean model grids")
           sync(r'<section id="page-weather" class="hidden">.*?</section>', "full weather desk workspace")
           sync(r'function weatherDescription\(code\)\{.*?(?=async function locateGlobe)', "weather forecast breakdown and NOAA radar overlay")
