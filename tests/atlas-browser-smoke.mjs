@@ -64,6 +64,59 @@ try {
     throw new Error('Globe did not return to 3D satellite mode after control exercise: ' + JSON.stringify(globeControlState));
   }
 
+  // Verify terrain either connects or reports an honest WGS84 ellipsoid fallback.
+  await page.evaluate(() => document.querySelector('#terrainView')?.click());
+  await page.waitForFunction(() => ['enabled','fallback'].includes(window.__bspmGlobeDiagnostics?.terrain?.state), null, { timeout: 45000 });
+  const terrainState = await page.evaluate(() => ({
+    ...window.__bspmGlobeDiagnostics.terrain,
+    providerClass: typeof viewer !== 'undefined' ? viewer?.terrainProvider?.constructor?.name : null,
+    pressed: document.querySelector('#terrainView')?.getAttribute('aria-pressed')
+  }));
+  if (!['enabled','fallback'].includes(terrainState.state)) throw new Error('Terrain did not reach a verified state: ' + JSON.stringify(terrainState));
+  if (terrainState.state === 'fallback' && !/ellipsoid/i.test(terrainState.provider)) throw new Error('Terrain fallback is not identified as the WGS84 ellipsoid: ' + JSON.stringify(terrainState));
+
+  // Buildings are opt-in and may be unavailable without provider access.
+  await page.evaluate(() => document.querySelector('#buildingsView')?.click());
+  await page.waitForFunction(() => ['enabled','unavailable'].includes(window.__bspmGlobeDiagnostics?.buildings?.state), null, { timeout: 45000 });
+  let buildingsState = await page.evaluate(() => ({...window.__bspmGlobeDiagnostics.buildings,pressed:document.querySelector('#buildingsView')?.getAttribute('aria-pressed')}));
+  if (!['enabled','unavailable'].includes(buildingsState.state)) throw new Error('3D buildings did not reach a verified state: ' + JSON.stringify(buildingsState));
+  if (buildingsState.state === 'enabled') {
+    await page.evaluate(() => document.querySelector('#buildingsView')?.click());
+    await page.waitForFunction(() => window.__bspmGlobeDiagnostics?.buildings?.state === 'disabled', null, { timeout: 10000 });
+    buildingsState = await page.evaluate(() => ({...window.__bspmGlobeDiagnostics.buildings,pressed:document.querySelector('#buildingsView')?.getAttribute('aria-pressed')}));
+    if (buildingsState.state !== 'disabled' || buildingsState.pressed !== 'false') throw new Error('3D buildings toggle did not disable its layer: ' + JSON.stringify(buildingsState));
+  }
+
+  // Move away from home, then verify Reset restores the world overview.
+  await page.evaluate(() => viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(120,-25,2500000)}));
+  await page.evaluate(() => document.querySelector('#resetView')?.click());
+  await page.waitForFunction(() => !!window.__bspmGlobeDiagnostics?.camera?.lastResetAt && viewer.camera.positionCartographic.height > 10000000, null, { timeout: 20000 });
+  const resetState = await page.evaluate(() => ({
+    resetAt:window.__bspmGlobeDiagnostics.camera.lastResetAt,
+    height:viewer.camera.positionCartographic.height,
+    longitude:Cesium.Math.toDegrees(viewer.camera.positionCartographic.longitude),
+    latitude:Cesium.Math.toDegrees(viewer.camera.positionCartographic.latitude),
+    mode:viewer.scene.mode
+  }));
+  if (resetState.mode !== 3 || resetState.height < 10000000 || Math.abs(resetState.longitude + 35) > 8 || Math.abs(resetState.latitude - 25) > 8) {
+    throw new Error('Globe reset did not restore the expected global overview: ' + JSON.stringify(resetState));
+  }
+
+  // Exercise narrow-screen layout and verify controls remain reachable without horizontal overflow.
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForTimeout(500);
+  const mobileState = await page.evaluate(() => ({
+    viewport:innerWidth,
+    documentWidth:document.documentElement.scrollWidth,
+    globeWidth:document.querySelector('#globe')?.getBoundingClientRect().width,
+    terrainVisible:!!document.querySelector('#terrainView') && getComputedStyle(document.querySelector('#terrainView')).display!=='none',
+    resetVisible:!!document.querySelector('#resetView') && getComputedStyle(document.querySelector('#resetView')).display!=='none'
+  }));
+  if (mobileState.documentWidth > mobileState.viewport + 2 || mobileState.globeWidth < 250 || !mobileState.terrainVisible || !mobileState.resetVisible) {
+    throw new Error('Mobile globe layout overflowed or hid essential controls: ' + JSON.stringify(mobileState));
+  }
+  await page.setViewportSize({width:1440,height:1000});
+
   // The redesigned Atlas keeps layer controls in a closed floating console.
   // Open it before interacting with weather/ocean controls.
   await page.locator('[data-atlas-layers]').click();
