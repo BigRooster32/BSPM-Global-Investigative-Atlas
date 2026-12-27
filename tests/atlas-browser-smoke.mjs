@@ -75,6 +75,24 @@ try {
   if (!['enabled','fallback'].includes(terrainState.state)) throw new Error('Terrain did not reach a verified state: ' + JSON.stringify(terrainState));
   if (terrainState.state === 'fallback' && !/ellipsoid/i.test(terrainState.provider)) throw new Error('Terrain fallback is not identified as the WGS84 ellipsoid: ' + JSON.stringify(terrainState));
 
+  if (terrainState.state === 'enabled') {
+    // A second press must turn elevation off and restore the ellipsoid cleanly.
+    await page.evaluate(() => document.querySelector('#terrainView')?.click());
+    await page.waitForFunction(() => window.__bspmGlobeDiagnostics?.terrain?.state === 'disabled', null, { timeout: 15000 });
+    const disabledTerrain = await page.evaluate(() => ({
+      ...window.__bspmGlobeDiagnostics.terrain,
+      providerClass: viewer?.terrainProvider?.constructor?.name,
+      pressed: document.querySelector('#terrainView')?.getAttribute('aria-pressed'),
+      depthTest: viewer?.scene?.globe?.depthTestAgainstTerrain
+    }));
+    if (disabledTerrain.pressed !== 'false' || !/EllipsoidTerrainProvider/.test(disabledTerrain.providerClass || '') || disabledTerrain.depthTest) {
+      throw new Error('Terrain toggle did not restore the WGS84 ellipsoid state: ' + JSON.stringify(disabledTerrain));
+    }
+    // Re-enable terrain so subsequent globe checks cover the elevated surface too.
+    await page.evaluate(() => document.querySelector('#terrainView')?.click());
+    await page.waitForFunction(() => ['enabled','fallback'].includes(window.__bspmGlobeDiagnostics?.terrain?.state), null, { timeout: 45000 });
+  }
+
   // Buildings are opt-in and may be unavailable without provider access.
   await page.evaluate(() => document.querySelector('#buildingsView')?.click());
   await page.waitForFunction(() => ['enabled','unavailable'].includes(window.__bspmGlobeDiagnostics?.buildings?.state), null, { timeout: 45000 });
