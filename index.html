@@ -176,6 +176,20 @@ button,input,select,textarea{background-color:rgba(7,17,30,.62)}
 <div id="tradeCoverage" class="muted" style="margin-bottom:8px"></div>
 <div style="overflow-x:auto"><table id="tradeResults" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th align="left">Year</th><th align="left">Reporter</th><th align="left">Partner</th><th align="left">Flow</th><th align="right">Trade value (USD)</th></tr></thead><tbody><tr><td colspan="5">Waiting for UN Comtrade snapshot.</td></tr></tbody></table></div>
 <p class="muted">Source: United Nations Statistics Division, UN Comtrade. Annual HS total-goods trade. Reported values may be revised, estimated or mirror-reported; reporter coverage and preview truncation are shown. Partner rows are not shipment-level movements. Last retrieved time is distinct from the statistical year.</p>
+</div>
+<div class="panel" id="strategicCommodityPanel" style="margin-top:16px;border:1px solid rgba(220,175,80,.42)">
+<h2>STRATEGIC COMMODITIES & SUPPLY-CHAIN DEPENDENCIES</h2>
+<p class="muted">UN Comtrade annual HS chapter-level trade records for selected economies. Compare reported partner-level imports and exports across energy, ores, iron and steel, machinery, electrical equipment and pharmaceuticals. These are annual customs statistics—not live cargo, vessel tracking, inventory, or proof of end use.</p>
+<div class="grid">
+<div class="field"><label for="commodityReporter">Reporting country</label><select id="commodityReporter"><option value="">All available reporters</option></select></div>
+<div class="field"><label for="commodityChapter">Commodity chapter</label><select id="commodityChapter"><option value="">All selected commodities</option></select></div>
+<div class="field"><label for="commodityFlow">Trade flow</label><select id="commodityFlow"><option value="">Imports & exports</option><option value="M">Imports</option><option value="X">Exports</option></select></div>
+<div class="field"><label for="commodityPartner">Partner filter</label><input id="commodityPartner" placeholder="Country / partner name"></div>
+</div>
+<div id="commodityStatus" class="muted" aria-live="polite" style="margin:10px 0">Loading strategic commodity snapshot…</div>
+<div id="commodityCoverage" class="muted" style="margin-bottom:8px"></div>
+<div style="overflow-x:auto"><table id="commodityResults" style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th align="left">Year</th><th align="left">Reporter</th><th align="left">Commodity</th><th align="left">Partner</th><th align="left">Flow</th><th align="right">Trade value (USD)</th></tr></thead><tbody><tr><td colspan="6">Waiting for strategic commodity data.</td></tr></tbody></table></div>
+<p class="muted">Source: United Nations Statistics Division, UN Comtrade. HS two-digit chapter aggregates. 2024 is used as the common comparison year; reporter data can be revised or estimated. Public preview is limited to 500 records per reporter/chapter query. A missing partner is not evidence of zero trade.</p>
 </div></div></section>
 <section id="page-earthhealth" class="hidden"><div class="grid"><div class="panel"><h2>Global environment indicators</h2><p class="muted">Latest available country observations from the World Bank. These are periodically updated statistical series, not live sensors.</p><div class="row"><button id="earthRefresh">Refresh indicators</button></div><h3 style="margin-top:16px">Local air quality · Open-Meteo</h3><p class="muted">Search a city or place for modelled/current air-quality estimates. Values are not regulatory monitoring-station readings.</p><div class="field"><input id="airPlace" placeholder="City or place, e.g. Wilmington, Delaware"><button id="airSearch">Check air</button></div><div id="airResults" class="feedlist">Enter a place to load air-quality estimates.</div><h3>CO₂ emissions per person</h3><div id="earthCo2" class="feedlist">Loading…</div><h3 style="margin-top:12px">Forest area (% of land)</h3><div id="earthForest" class="feedlist">Loading…</div></div><div class="panel"><h2>Planetary health indicators</h2><p class="muted">Long-term environmental observations, gridded estimates and scientific assessments. Each source has its own coverage and update interval.</p><div class="source"><span>Copernicus Climate Change Service</span><a href="https://climate.copernicus.eu/" target="_blank" rel="noopener">Climate data ↗</a></div><div class="source"><span>NOAA climate & ocean observations</span><a href="https://www.ncei.noaa.gov/" target="_blank" rel="noopener">Data ↗</a></div><div class="source"><span>European Environment Agency</span><a href="https://www.eea.europa.eu/" target="_blank" rel="noopener">Indicators ↗</a></div><div class="source"><span>Global Forest Watch</span><a href="https://www.globalforestwatch.org/" target="_blank" rel="noopener">Forest change ↗</a></div></div><div class="panel"><h2>Air, land, water & biodiversity</h2><div class="source"><span>OpenAQ · air-quality measurements</span><a href="https://openaq.org/" target="_blank" rel="noopener">Explore ↗</a></div><div class="source"><span>GBIF · biodiversity observations</span><a href="https://www.gbif.org/" target="_blank" rel="noopener">Species records ↗</a></div><div class="source"><span>UNEP · environmental data</span><a href="https://www.unep.org/" target="_blank" rel="noopener">Explore ↗</a></div><div class="source"><span>World Bank climate data</span><a href="https://climateknowledgeportal.worldbank.org/" target="_blank" rel="noopener">Country profiles ↗</a></div></div></div></section>
 <section id="page-reliability" class="hidden">
@@ -2259,6 +2273,42 @@ Promise.all([
  ['tradeReporter','tradeYear','tradeFlow'].forEach(id=>$(id).addEventListener('change',draw));
  $('tradePartner').addEventListener('input',draw);
  $('tradeRefresh').addEventListener('click',load);
+ load();
+})();
+</script>
+<script id="bspm-uncomtrade-commodities">
+(()=> {
+ const $=id=>document.getElementById(id);
+ const status=$('commodityStatus'),body=$('commodityResults')?.querySelector('tbody');
+ if(!status||!body)return;
+ let snapshot=null;
+ const fmt=v=>{const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n):'Not reported'};
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function draw(){
+  if(!snapshot)return;
+  const reporter=$('commodityReporter').value,chapter=$('commodityChapter').value,flow=$('commodityFlow').value,partner=$('commodityPartner').value.trim().toLowerCase();
+  const rows=(snapshot.data||[]).filter(x=>(!reporter||String(x.reporterCode)===reporter)&&(!chapter||String(x.cmdCode)===chapter)&&(!flow||x.flowCode===flow)&&(!partner||String(x.partnerDesc||'').toLowerCase().includes(partner)));
+  rows.sort((a,b)=>(Number(b.primaryValue)||0)-(Number(a.primaryValue)||0));
+  body.innerHTML=rows.length?rows.slice(0,300).map(x=>'<tr><td>'+esc(x.period)+'</td><td>'+esc(x.reporterDesc||x._reporterLabel)+'</td><td>'+esc(x._commodityLabel||x.cmdDesc||('HS '+x.cmdCode))+'</td><td>'+esc(x.partnerDesc||'Partner unavailable')+'</td><td>'+esc(x.flowDesc||(x.flowCode==='M'?'Import':'Export'))+'</td><td align="right">'+fmt(x.primaryValue)+'</td></tr>').join(''):'<tr><td colspan="6">No records match these filters in the current bounded snapshot.</td></tr>';
+  status.textContent=rows.length.toLocaleString()+' matching commodity-partner records · '+(snapshot.recordCount||0).toLocaleString()+' total records loaded · retrieved '+snapshot.retrievedAt+' · '+(snapshot.failedQueries?.length||0)+' failed reporter/chapter queries.';
+ }
+ async function load(){
+  status.textContent='Loading the scheduled UN Comtrade strategic-commodity snapshot…';
+  try{
+   const r=await fetch('data/uncomtrade-commodity-snapshot.json?'+Date.now(),{cache:'no-store'});
+   if(!r.ok)throw new Error('Snapshot HTTP '+r.status);
+   snapshot=await r.json();
+   if(!Array.isArray(snapshot.data)||!snapshot.data.length)throw new Error('Snapshot contains no commodity records');
+   const reporters=[...new Map(snapshot.data.map(x=>[String(x.reporterCode),x.reporterDesc||x._reporterLabel])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+   const chapters=snapshot.coverage?.commodities||[];
+   $('commodityReporter').innerHTML='<option value="">All available reporters</option>'+reporters.map(x=>'<option value="'+esc(x[0])+'">'+esc(x[1])+'</option>').join('');
+   $('commodityChapter').innerHTML='<option value="">All selected commodities</option>'+chapters.map(x=>'<option value="'+esc(x.code)+'">'+esc(x.name)+' (HS '+esc(x.code)+')</option>').join('');
+   $('commodityCoverage').textContent='Coverage: '+reporters.length+' selected reporting economies · '+(snapshot.coverage?.years||[]).join(', ')+' · '+chapters.length+' selected HS chapters · imports and exports. '+(snapshot.coverage?.limit||'');
+   draw();
+  }catch(e){status.textContent='UN Comtrade commodity snapshot unavailable: '+e.message+'. No trade values have been invented.';body.innerHTML='<tr><td colspan="6">Commodity dataset unavailable; retry after the next successful data refresh.</td></tr>';}
+ }
+ ['commodityReporter','commodityChapter','commodityFlow'].forEach(id=>$(id).addEventListener('change',draw));
+ $('commodityPartner').addEventListener('input',draw);
  load();
 })();
 </script>
