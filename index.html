@@ -2099,6 +2099,7 @@ body.atlas-globe-mode.atlas-menu-open .atlas-globe-menu-scrim{display:block}
    consolePanel.innerHTML='<div class="atlas-layer-console-head"><strong>GLOBAL INTELLIGENCE · LAYER CONSOLE</strong><button type="button" data-atlas-console-close aria-label="Close layer console">✕</button></div><p class="atlas-console-note">Switch intelligence overlays on or off. Details and source timing update here—without leaving the globe.</p>';
    document.body.appendChild(consolePanel);
    ['atlasLayerButtons','atlasPresets','layerStatus','layerDetail','layerReliability'].forEach(id=>{const el=byId(id);if(el)consolePanel.appendChild(el)});
+   const overviewControl=byId('atlasGlobalEnvironment')?.closest('label');if(overviewControl)consolePanel.appendChild(overviewControl);
    const layerGrid=byId('atlasLayerButtons');
    if(layerGrid&&!layerGrid.dataset.organized){
     const groups=[
