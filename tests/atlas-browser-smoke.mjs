@@ -204,7 +204,8 @@ try {
   // This checks real SGP4 propagation and globe entities, not merely a panel label.
   await page.evaluate(() => document.querySelector('button[data-page="globe"]')?.click());
   await page.waitForFunction(() => !document.querySelector('#page-globe')?.classList.contains('hidden'), null, { timeout: 15000 });
-  await page.locator('[data-atlas-layers]').click();
+  const layerConsoleOpen = await page.evaluate(() => document.querySelector('#atlasLayerConsole')?.classList.contains('open'));
+  if (!layerConsoleOpen) await page.locator('[data-atlas-layers]').click();
   await page.waitForFunction(() => document.querySelector('#atlasLayerConsole')?.classList.contains('open'), null, { timeout: 10000 });
   await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="space"]')?.click());
   await page.evaluate(() => document.querySelector('button[data-page="space"]')?.click());
