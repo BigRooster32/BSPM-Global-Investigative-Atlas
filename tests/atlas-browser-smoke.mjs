@@ -198,6 +198,25 @@ try {
     throw new Error('Evidence ledger is missing core source-entry or export controls');
   }
 
+  // Verify the new UN Comtrade trade-partner intelligence snapshot and filters.
+  await page.evaluate(() => document.querySelector('button[data-page="military"]')?.click());
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#page-military');
+    return panel && !panel.classList.contains('hidden');
+  }, null, { timeout: 15000 });
+  try {
+    await page.waitForFunction(() => /matching partner-level records.*total records loaded/i.test(document.querySelector('#tradeStatus')?.textContent || ''), null, { timeout: 30000 });
+  } catch (error) {
+    throw new Error('UN Comtrade trade snapshot did not load: ' + (document.querySelector('#tradeStatus')?.innerText || error.message));
+  }
+  const tradeStatus = await page.locator('#tradeStatus').innerText();
+  const tradeCoverage = await page.locator('#tradeCoverage').innerText();
+  const tradeRows = await page.locator('#tradeResults tbody tr').count();
+  const tradeReporterOptions = await page.locator('#tradeReporter option').count();
+  if (tradeRows < 1 || tradeReporterOptions < 2 || !/selected reporting economies/.test(tradeCoverage)) {
+    throw new Error('Trade explorer did not render partner-level records and country filters');
+  }
+
   if (browserErrors.length) {
     throw new Error('Uncaught browser JavaScript errors: ' + browserErrors.join(' | '));
   }
@@ -210,7 +229,9 @@ try {
     weather: { usable: Number(weatherMatch[1]), requested: 42, summary: weatherText },
     ocean: { usable: Number(oceanMatch[1]), requested: 42, summary: oceanText },
     finance: { federalReserve: fedStatus, selectableTables: fedTableCount, resultRows: fedRows, usaSpending: usaStatus, reconciliationRows: usaRows },
-    corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },\n    investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
+    corporateResearch: { crosswalk: secCrosswalkStatus, candidatesRendered: secCandidateRows, timeline: secTimelineStatus, timelineRows: secTimelineRows, subsidiaries: secSubsidiaryStatus, relationshipRows: secRelationshipRows, issuerSearch: secDirectoryStatus, issuerSearchResults: secDirectoryResults },
+    investigativeWorkspace: { controls: investigationControls, evidence: evidenceControls },
+    tradeIntelligence: { status: tradeStatus, coverage: tradeCoverage, rows: tradeRows, reporterOptions: tradeReporterOptions },
     browserErrors,
     providerServerErrors: failedResponses
   }, null, 2));
