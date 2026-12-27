@@ -195,7 +195,10 @@ jobs:
               raise SystemExit("Terrain toggle sync failed: source or deployed function boundary missing")
           target = target[:ts] + source[ss:se] + target[te:]
           target_path.write_text(target)
-          print("Synchronized 3D terrain toggle and ellipsoid fallback")
+          # The ZIP bundle can retain an older control-wiring block; bind explicitly after syncing the function.
+          target = target.replace("</body>", '<script>document.addEventListener("DOMContentLoaded",()=>{const b=document.getElementById("terrainView");if(b&&typeof enableTerrain==="function")b.onclick=enableTerrain;});</script>\\n</body>', 1) if "</body>" in target else target
+          target_path.write_text(target)
+          print("Synchronized 3D terrain toggle, diagnostics, and explicit control binding")
           PY
           # Synchronize the new annual/quarterly controls, history, Fed and NASA layers from root source into the ZIP app.
           python3 - <<'PY'
