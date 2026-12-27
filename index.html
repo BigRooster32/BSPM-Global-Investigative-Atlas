@@ -950,7 +950,7 @@ function specialistGlobeRememberCamera(){
  if(specialistGlobeSaveTimer)clearTimeout(specialistGlobeSaveTimer);
  specialistGlobeSaveTimer=setTimeout(specialistGlobePersist,700);
 }
-function openSpecialistGlobe(key){
+function openSpecialistGlobe(key,scroll=true){
  const profile=specialistGlobeProfiles[key];if(!profile)return;
  if(viewer&&activeSpecialistGlobe)specialistGlobeRememberCamera();
  activeSpecialistGlobe=key;
@@ -966,10 +966,10 @@ function openSpecialistGlobe(key){
  $('specialistGlobeDescription').textContent=profile.description;
  showGlobeSelection(profile.name,profile.description);
  specialistGlobePersist();
- $('specialistGlobeHub')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+ if(scroll)$('specialistGlobeHub')?.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 document.querySelectorAll('[data-specialist-globe]').forEach(b=>b.addEventListener('click',()=>openSpecialistGlobe(b.dataset.specialistGlobe)));
-openSpecialistGlobe(activeSpecialistGlobe);
+openSpecialistGlobe(activeSpecialistGlobe,false);
 window.addEventListener('pagehide',()=>{specialistGlobeRememberCamera();specialistGlobePersist()});
 
 async function activateAtlasLayer(layer){
