@@ -290,7 +290,11 @@ try {
   // Exercise the official SEC issuer directory search without adding an issuer
   // to the local registry or creating any investigation/evidence records.
   await page.locator('#secLinkName').fill('LOCKHEED MARTIN');
-  await page.locator('#secLinkSearch').click();
+  await page.evaluate(() => {
+    const button = document.querySelector('#secLinkSearch');
+    button?.scrollIntoView({block:'center',behavior:'instant'});
+    button?.click();
+  });
   await page.waitForFunction(() => /SEC issuer directory entries loaded/i.test(document.querySelector('#secLinkStatus')?.textContent || ''), null, { timeout: 30000 });
   const secDirectoryStatus = await page.locator('#secLinkStatus').innerText();
   const secDirectoryResults = await page.locator('#secLinkResults .item').count();
