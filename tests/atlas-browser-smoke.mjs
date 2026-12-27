@@ -207,7 +207,10 @@ try {
   const layerConsoleOpen = await page.evaluate(() => document.querySelector('#atlasLayerConsole')?.classList.contains('open'));
   if (!layerConsoleOpen) await page.locator('[data-atlas-layers]').click();
   await page.waitForFunction(() => document.querySelector('#atlasLayerConsole')?.classList.contains('open'), null, { timeout: 10000 });
-  await page.evaluate(() => document.querySelector('#atlasLayerButtons button[data-layer="space"]')?.click());
+  await page.evaluate(async () => {
+    if (!activeAtlasLayers.has('space')) await activateAtlasLayer('space');
+    else await renderPublicSpaceStations(atlasRenderVersion);
+  });
   await page.evaluate(() => document.querySelector('button[data-page="space"]')?.click());
   await page.waitForFunction(() => {
     const status = document.querySelector('#spaceOrbitStatus')?.textContent || '';
