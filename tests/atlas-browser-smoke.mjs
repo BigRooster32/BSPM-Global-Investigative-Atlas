@@ -211,7 +211,15 @@ try {
   }, notebookMarker);
   if (!notebookStored) throw new Error('Research notebook entry did not persist to its local browser store');
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForSelector('#notebookList', { timeout: 30000 });
+  // The Atlas restores to its default globe view after reload. Reopen the
+  // investigation workspace before waiting for its notebook list to be visible.
+  await page.waitForSelector('button[data-page="investigations"]', { timeout: 30000 });
+  await page.evaluate(() => document.querySelector('button[data-page="investigations"]')?.click());
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('#page-investigations');
+    return panel && !panel.classList.contains('hidden');
+  }, null, { timeout: 15000 });
+  await page.waitForSelector('#notebookList', { state: 'visible', timeout: 30000 });
   await page.waitForFunction(marker => (document.querySelector('#notebookList')?.innerText || '').includes(marker), notebookMarker, { timeout: 15000 });
   const testNote = page.locator('#notebookList .item').filter({ hasText: notebookMarker });
   page.once('dialog', dialog => dialog.accept());
