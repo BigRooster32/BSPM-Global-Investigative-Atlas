@@ -60,7 +60,13 @@ jobs:
             });
             const result = {httpStatus:response?.status(), ...report, pageErrors:errors, failedRequests:failed};
             require('fs').writeFileSync('qa-artifacts/atlas-browser-report.json', JSON.stringify(result,null,2));
-            await page.screenshot({path:'qa-artifacts/atlas-desktop.png',fullPage:true});
+            try {
+              await page.screenshot({path:'qa-artifacts/atlas-desktop.png',fullPage:false,timeout:120000,animations:'disabled'});
+            } catch (shotError) {
+              result.screenshotError = shotError.message;
+              require('fs').writeFileSync('qa-artifacts/atlas-browser-report.json', JSON.stringify(result,null,2));
+              console.warn('Screenshot capture failed; browser diagnostics were preserved:', shotError.message);
+            }
             console.log(JSON.stringify(result,null,2));
             await browser.close();
             if (!response || !response.ok() || report.visibleCanvasCount === 0 || errors.length) process.exitCode = 1;
