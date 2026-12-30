@@ -11,12 +11,12 @@ permissions:
 
 concurrency:
   group: atlas-free-browser-qa
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   browser-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - name: Check out Atlas
         uses: actions/checkout@v4
@@ -29,7 +29,7 @@ jobs:
       - name: Install free Playwright browser
         run: |
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
 
       - name: Inspect the live Atlas in Chromium
         run: |
@@ -54,7 +54,7 @@ jobs:
               }));
               const controls = [...document.querySelectorAll('button,[role="button"],input[type="checkbox"],[role="checkbox"]')]
                 .filter(visible).map(e => (e.innerText || e.getAttribute('aria-label') || e.title || e.id || e.outerHTML.slice(0,100)).trim()).slice(0,100);
-              const body = (document.body?.innerText || '').replace(/\\s+/g,' ').slice(0,12000);
+              const body = (document.body?.innerText || '').replace(/\s+/g,' ').slice(0,12000);
               return {title:document.title, url:location.href, readyState:document.readyState,
                 bodyText:body, visibleCanvasCount:canvases.length, canvases, controls};
             });
