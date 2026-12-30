@@ -328,6 +328,27 @@ jobs:
           print("Synchronized SEC filing-history links in the deployed corporate registry")
           PY
           test -f _site/index.html
+      - name: Apply Gulf of America label to the deployed globe
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("_site/index.html")
+          html = path.read_text()
+          label_id = "bspm-official-gulf-of-america-label"
+          if label_id in html:
+              print("Gulf of America label is already present in the deployed globe bundle")
+          else:
+              marker = "monitorSatelliteLayer(satelliteLayer);"
+              if marker not in html:
+                  raise SystemExit("Cannot safely install Gulf of America label: deployed Cesium globe initialization anchor was not found")
+              overlay = """
+             // Current U.S. federal geographic name (USGS GNIS 558730).
+             viewer.entities.add({id:'bspm-official-gulf-of-america-label',name:'Gulf of America',description:'U.S. federal geographic name · USGS GNIS 558730 · official name recorded January 20, 2025. Other jurisdictions may retain different naming conventions.',position:Cesium.Cartesian3.fromDegrees(-89.5,25.2,1800),label:{text:'GULF OF AMERICA',font:'bold 17px sans-serif',style:Cesium.LabelStyle.FILL_AND_OUTLINE,fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.fromCssColorString('#071321'),outlineWidth:3,showBackground:true,backgroundColor:Cesium.Color.fromCssColorString('rgba(7,19,33,0.94)'),backgroundPadding:new Cesium.Cartesian2(12,7),pixelOffset:new Cesium.Cartesian2(0,0),horizontalOrigin:Cesium.HorizontalOrigin.CENTER,verticalOrigin:Cesium.VerticalOrigin.CENTER,scaleByDistance:new Cesium.NearFarScalar(2500000,1.15,18000000,0.72),disableDepthTestDistance:Number.POSITIVE_INFINITY}});
+          """
+              html = html.replace(marker, marker + overlay, 1)
+              path.write_text(html)
+              print("Installed Gulf of America label in deployed Cesium globe bundle; persists across basemap/layer changes")
+          PY
       - name: Build UN Comtrade imports and exports intelligence snapshot
         run: |
           python3 scripts/build_uncomtrade_snapshot.py
